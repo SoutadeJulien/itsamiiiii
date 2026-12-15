@@ -1,0 +1,30 @@
+[package]
+name = "nc-app"
+version = "0.1.0"
+edition = "2021"
+description = "Micro virtuel : ta voix seule, sans écho des enceintes"
+
+[dependencies]
+nc-core = { path = "../core", default-features = false }
+cpal = "0.15"
+sonora = "0.3"
+hound = "3.5"
+sha2 = "0.10"
+wasapi = "0.19"
+tract-onnx = "0.21.4"
+realfft = "3.3"
+eframe = { version = "0.38.0", default-features = false, features = ["glow", "default_fonts"] }
+tray-icon = "0.28.0"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+winreg = "0.56.0"
+windows-sys = { version = "0.101.0", features = ["Win32_UI_WindowsAndMessaging", "Win32_Foundation", "Win32_System_Threading", "Win32_Security"] }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 4
+
+[[bin]]
+name = "noiseCanceller"
+path = "src/main.rs"

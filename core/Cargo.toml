@@ -1,0 +1,59 @@
+[package]
+name = "nc-core"
+version = "0.1.0"
+edition = "2021"
+description = "Réduction de bruit du micro : DeepFilterNet3 + VoiceGuard (détection de voix humaine)"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[lib]
+name = "nc_core"
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "nc-cli"
+path = "src/bin/nc_cli.rs"
+required-features = ["cli"]
+
+[features]
+default = ["dfn"]
+cli = ["dep:hound"]
+# DeepFilterNet3 (réduction de bruit) : l'appli s'en passe, il abîme la voix
+dfn = ["dep:deep_filter"]
+
+[dependencies]
+# libDF officiel (Rikorose/DeepFilterNet), modèle DFN3 embarqué dans le binaire
+deep_filter = { git = "https://github.com/Rikorose/DeepFilterNet", rev = "7b14b895fe7fc42cab72b4a4c1e49c982bd6404b", default-features = false, features = ["tract", "default-model"], optional = true }
+tract-onnx = "0.21.4"
+ndarray = "0.15"
+realfft = "3.3"
+hound = { version = "3.4", optional = true }
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+debug = false
+strip = true
+
+# wasm32-unknown-unknown : getrandom n'a pas de source d'aléa sans JS. Il n'est tiré que par des
+# dépendances (opérateurs ONNX Random*, rust-ini) qui ne servent pas à l'inférence : source déterministe.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+getrandom = { version = "0.2", features = ["custom"] }
+
+# Taille du wasm : tout optimisé pour la taille, sauf le chemin de calcul (noyaux de tract, FFT, DFN, nous).
+[profile.release.package."*"]
+opt-level = "s"
+[profile.release.package.tract-linalg]
+opt-level = 3
+[profile.release.package.tract-core]
+opt-level = 3
+[profile.release.package.deep_filter]
+opt-level = 3
+[profile.release.package.rustfft]
+opt-level = 3
+[profile.release.package.realfft]
+opt-level = 3
+[profile.release.package.ndarray]
+opt-level = 3

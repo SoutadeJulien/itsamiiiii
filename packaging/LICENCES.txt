@@ -1,0 +1,48 @@
+noiseCanceller: models and data / modèles et données
+=====================================================
+
+noiseCanceller is distributed free of charge. It includes or uses the following third-party works.
+noiseCanceller est distribué gratuitement. Il contient ou utilise les œuvres tierces suivantes.
+
+
+Inside noiseCanceller.exe / Dans noiseCanceller.exe
+---------------------------------------------------
+Silero VAD (silero_vad_16k_op15.onnx)
+  Silero Team, https://github.com/snakers4/silero-vad
+  MIT License, Copyright (c) 2020-present Silero Team
+
+CAM++ speaker model trained on VoxCeleb (campplus_voxceleb_lm.onnx)
+  WeSpeaker project, https://github.com/wenet-e2e/wespeaker
+  Apache License 2.0 (text in THIRD-PARTY-RUST.txt)
+
+Residual echo network (res.onnx), trained for noiseCanceller on simulated sessions built from:
+  - songs from JamALT (https://huggingface.co/datasets/jamendolyrics/jam-alt), taken from Jamendo,
+    under the Creative Commons licence chosen by each artist, some of them non-commercial;
+  - LibriSpeech (V. Panayotov et al., https://www.openslr.org/12), CC BY 4.0;
+  - FLEURS (Google, https://huggingface.co/datasets/google/fleurs), CC BY 4.0.
+
+Echo cancellation: sonora, a Rust port of WebRTC AEC3, BSD-3-Clause.
+User interface: egui / eframe, MIT OR Apache-2.0. Fonts: Ubuntu (Ubuntu Font Licence 1.0),
+Hack (MIT), Noto Emoji (SIL OFL 1.1).
+All Rust libraries and their licence texts: THIRD-PARTY-RUST.txt.
+
+
+Sample voice pack affinage-donnees.zip (downloaded by "Improve recognition" / « Améliorer la reconnaissance »)
+-------------------------------------------------------------------------------------------------------------
+modele/campplus.onnx: CAM++ trained on VoxCeleb, WeSpeaker project, Apache License 2.0.
+voix/libri-*: excerpts of LibriSpeech test-clean (V. Panayotov et al.), CC BY 4.0.
+  Shortened and resampled to 16 kHz.
+voix/fleurs-*: excerpts of FLEURS, French, test split (Google), CC BY 4.0. Shortened.
+bruits/*: ESC-50 (K. J. Piczak, https://github.com/karolpiczak/ESC-50), CC BY-NC 3.0:
+  non-commercial use only. / usage non commercial seulement.
+
+
+Downloaded on first use of "Improve recognition"
+-------------------------------------------------
+uv (Astral, MIT OR Apache-2.0), Python (PSF License), PyTorch (BSD-3-Clause), NumPy, SciPy,
+soundfile, ONNX, onnx2torch, onnxslim: each under its own open-source licence, fetched from
+their official sources (GitHub, PyPI).
+
+Not included / Non inclus
+-------------------------
+VB-CABLE (VB-Audio Software, https://vb-audio.com/Cable/) is installed separately by the user.

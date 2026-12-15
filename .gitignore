@@ -1,0 +1,25 @@
+# compilation
+target/
+__pycache__/
+*.pyc
+
+# gros fichiers et données : jamais dans le dépôt
+/dist/
+/.research/
+/third_party/
+/runs/
+/voix/
+/web/
+/core/tests/
+
+# modèle « toi » entraîné sur une voix personnelle
+/core/models/toi.onnx
+/core/models/toi_seuils.json
+
+/.claude/
+
+# outils de l'ancien prototype web (dossier web/ non publié)
+/tools/build-wasm.sh
+/tools/serve.mjs
+/tools/wasm-check.mjs
+/tools/analyze_run.py

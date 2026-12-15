@@ -1,0 +1,4 @@
+# CRT statique : l'exe n'a pas besoin de vcruntime140.dll chez l'utilisateur.
+# Pour une version à distribuer, utiliser tools/build-release.ps1 (masque aussi les chemins de compilation).
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
