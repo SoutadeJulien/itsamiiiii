@@ -1,6 +1,6 @@
 [package]
 name = "nc-app"
-version = "0.2.1"
+version = "0.2.2"
 edition = "2021"
 description = "Micro virtuel : ta voix seule, sans écho des enceintes"
 
@@ -27,5 +27,5 @@ lto = "thin"
 codegen-units = 4
 
 [[bin]]
-name = "itsame"
+name = "itsamiiiii"
 path = "src/main.rs"

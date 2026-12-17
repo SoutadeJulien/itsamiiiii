@@ -1,10 +1,10 @@
-# It's a me! Only your voice
+# It's a miiiii! Only your voice
 
-<img src="packaging/logo.svg" alt="It's a me!" width="360">
+<img src="packaging/logo.svg" alt="It's a miiiii!" width="360">
 
 *[Version française](README.fr.md)*
 
-**It's a me!** is a free virtual microphone for Windows 10 and 11 (64-bit). It sits between your real
+**It's a miiiii!** is a free virtual microphone for Windows 10 and 11 (64-bit). It sits between your real
 microphone and your apps (Discord, Teams, OBS, games...). Only your voice goes through. The sound from
 your speakers, background noise and, if you want, other people's voices are cut.
 
@@ -15,7 +15,7 @@ your speakers, background noise and, if you want, other people's voices are cut.
 1. **Install the virtual cable (once).** The app sends its sound to VB-CABLE, a free virtual
    audio cable by VB-Audio. Download it from <https://vb-audio.com/Cable/>, unzip it, right-click
    `VBCABLE_Setup_x64.exe` > *Run as administrator* > *Install Driver*, then restart Windows.
-2. **Download `itsame.exe`** from the [latest release](../../releases/latest) and run it.
+2. **Download `itsamiiiii.exe`** from the [latest release](../../releases/latest) and run it.
    There is nothing else to install. Windows SmartScreen may warn about an unknown publisher, because
    the app is not code-signed: click *More info* > *Run anyway*.
 3. **In your apps (Discord, Teams, OBS, games...), choose "CABLE Output" as the microphone.** Keep your usual
@@ -48,7 +48,7 @@ sample voice pack from GitHub and PyPI.
 - Settings and voice profile: `%APPDATA%\noiseCanceller`
 - Training tools: `%LOCALAPPDATA%\noiseCanceller` (about 1.5 GB once installed)
 
-To remove everything, delete `itsame.exe` and these two folders, and untick *Start with
+To remove everything, delete `itsamiiiii.exe` and these two folders, and untick *Start with
 Windows* first if you ticked it.
 
 ## How it works
@@ -68,7 +68,7 @@ Requirements: Rust (stable, MSVC toolchain) on Windows.
 
 ```powershell
 cd app
-cargo build --release          # app\target\release\itsame.exe
+cargo build --release          # app\target\release\itsamiiiii.exe
 ```
 
 For a release build (static C runtime, build paths hidden in the exe): `tools\build-release.ps1`.
@@ -84,7 +84,7 @@ Repository layout:
 
 ## Licence
 
-It's a me! is released under the [MIT licence](LICENSE). It uses third-party models, data and
+It's a miiiii! is released under the [MIT licence](LICENSE). It uses third-party models, data and
 libraries under their own licences: see [packaging/LICENCES.txt](packaging/LICENCES.txt) and
 [packaging/THIRD-PARTY-RUST.txt](packaging/THIRD-PARTY-RUST.txt). The sample noises of the fine-tuning
 pack (ESC-50) are for non-commercial use only.

@@ -1,4 +1,4 @@
-//! It's a me! : micro virtuel, ta voix seule. Icône près de l'horloge + panneau de réglages.
+//! It's a miiiii! : micro virtuel, ta voix seule. Icône près de l'horloge + panneau de réglages.
 #![windows_subsystem = "windows"]
 
 mod momo;
@@ -213,7 +213,7 @@ impl App {
 }
 
 fn title() -> &'static str {
-    "It's a me!"
+    "It's a miiiii!"
 }
 
 fn meter(ui: &mut egui::Ui, label: &str, db: f32, color: egui::Color32, help: &str) {
@@ -1207,14 +1207,14 @@ fn open_url(url: &str) {
 /// Licences de l'appli, des modèles et des bibliothèques, intégrées à l'exe et ouvertes dans le Bloc-notes.
 fn show_licences() {
     const TEXT: &str = concat!(
-        "It's a me!\r\n==========\r\n\r\n",
+        "It's a miiiii!\r\n==============\r\n\r\n",
         include_str!("../../LICENSE"),
         "\r\n\r\n",
         include_str!("../../packaging/LICENCES.txt"),
         "\r\n\r\n",
         include_str!("../../packaging/THIRD-PARTY-RUST.txt"),
     );
-    let path = std::env::temp_dir().join("itsame-licences.txt");
+    let path = std::env::temp_dir().join("itsamiiiii-licences.txt");
     if std::fs::write(&path, TEXT.replace("\r\n", "\n").replace('\n', "\r\n")).is_ok() {
         let _ = std::process::Command::new("notepad.exe").arg(path).spawn();
     }

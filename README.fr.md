@@ -1,10 +1,10 @@
-# It's a me! Ta voix seule
+# It's a miiiii! Ta voix seule
 
-<img src="packaging/logo.svg" alt="It's a me!" width="360">
+<img src="packaging/logo.svg" alt="It's a miiiii!" width="360">
 
 *[English version](README.md)*
 
-**It's a me!** est un micro virtuel gratuit pour Windows 10 et 11 (64 bits). Il se place entre ton vrai
+**It's a miiiii!** est un micro virtuel gratuit pour Windows 10 et 11 (64 bits). Il se place entre ton vrai
 micro et tes applis (Discord, Teams, OBS, jeux...). Seule ta voix passe. Le son de tes enceintes, les
 bruits de fond et, si tu veux, la voix des autres sont coupés.
 
@@ -16,7 +16,7 @@ bruits de fond et, si tu veux, la voix des autres sont coupés.
    câble audio virtuel gratuit de VB-Audio. Télécharge-le sur <https://vb-audio.com/Cable/>,
    décompresse-le, clic droit sur `VBCABLE_Setup_x64.exe` > *Exécuter en tant qu'administrateur* >
    *Install Driver*, puis redémarre Windows.
-2. **Télécharge `itsame.exe`** depuis la [dernière version](../../releases/latest) et lance-le.
+2. **Télécharge `itsamiiiii.exe`** depuis la [dernière version](../../releases/latest) et lance-le.
    Il n'y a rien d'autre à installer. Windows SmartScreen peut signaler un éditeur inconnu, parce que
    l'appli n'est pas signée : clique sur *Informations complémentaires* > *Exécuter quand même*.
 3. **Dans tes applis (Discord, Teams, OBS, jeux...), choisis « CABLE Output » comme micro.** Garde tes enceintes
@@ -51,7 +51,7 @@ outils d'entraînement et le paquet de voix d'exemple, depuis GitHub et PyPI.
 - Réglages et profil de voix : `%APPDATA%\noiseCanceller`
 - Outils d'entraînement : `%LOCALAPPDATA%\noiseCanceller` (environ 1,5 Go une fois installés)
 
-Pour tout supprimer, efface `itsame.exe` et ces deux dossiers, en décochant d'abord *Lancer au
+Pour tout supprimer, efface `itsamiiiii.exe` et ces deux dossiers, en décochant d'abord *Lancer au
 démarrage de Windows* si tu l'avais coché.
 
 ## Fonctionnement
@@ -72,7 +72,7 @@ Prérequis : Rust (stable, chaîne MSVC) sous Windows.
 
 ```powershell
 cd app
-cargo build --release          # app\target\release\itsame.exe
+cargo build --release          # app\target\release\itsamiiiii.exe
 ```
 
 Pour une version à distribuer (CRT statique, chemins de compilation masqués) : `tools\build-release.ps1`.
@@ -81,7 +81,7 @@ Organisation du dépôt : voir la [version anglaise](README.md#build-from-source
 
 ## Licence
 
-It's a me! est publié sous [licence MIT](LICENSE). Il utilise des modèles, données et bibliothèques
+It's a miiiii! est publié sous [licence MIT](LICENSE). Il utilise des modèles, données et bibliothèques
 tiers sous leurs propres licences : voir [packaging/LICENCES.txt](packaging/LICENCES.txt) et
 [packaging/THIRD-PARTY-RUST.txt](packaging/THIRD-PARTY-RUST.txt). Les bruits d'exemple du paquet
 d'affinage (ESC-50) sont réservés à un usage non commercial.
