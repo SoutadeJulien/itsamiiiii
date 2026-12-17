@@ -20,6 +20,31 @@ pub struct Profile {
     pub when: u64,
 }
 
+/// Bruit de la pièce vide, par fréquence (`piece.json`). L'anti-écho baisse aussi un peu ce bruit :
+/// on garde le profil avec et sans, pour que le bon serve quand on l'active ou le coupe.
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Room {
+    /// Micro et entrée enregistrés : un autre micro n'a pas le même bruit.
+    pub mic: String,
+    pub channel: usize,
+    pub raw: Vec<f32>,
+    pub echo: Vec<f32>,
+}
+
+fn room_path() -> Option<PathBuf> {
+    Some(dir()?.parent()?.join("piece.json"))
+}
+
+pub fn load_room(mic: &str, channel: usize) -> Option<Room> {
+    let r: Room = serde_json::from_str(&std::fs::read_to_string(room_path()?).ok()?).ok()?;
+    (r.mic == mic && r.channel == channel).then_some(r)
+}
+
+pub fn save_room(r: &Room) -> Result<(), String> {
+    let p = room_path().ok_or(t("%APPDATA% folder not found.", "Dossier %APPDATA% introuvable."))?;
+    std::fs::write(p, serde_json::to_string(r).unwrap()).map_err(|e| e.to_string())
+}
+
 /// Ce que l'appli sait de ta voix.
 pub enum Voice {
     None,

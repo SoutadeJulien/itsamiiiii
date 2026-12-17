@@ -15,6 +15,7 @@ pub mod fbank;
 pub mod guard;
 pub mod makeup;
 pub mod resample;
+pub mod room;
 pub mod speaker;
 pub mod vad;
 
@@ -49,6 +50,9 @@ pub enum Param {
     GuardHangoverMs = 6,
     /// 1 : compense le niveau de voix perdu dans DFN.
     Makeup = 7,
+    /// Durées d'ouverture et de fermeture de VoiceGuard (constantes de temps, en ms).
+    GuardAttackMs = 8,
+    GuardReleaseMs = 9,
 }
 
 impl Param {
@@ -63,6 +67,8 @@ impl Param {
             5 => GuardFloorDb,
             6 => GuardHangoverMs,
             7 => Makeup,
+            8 => GuardAttackMs,
+            9 => GuardReleaseMs,
             _ => return None,
         })
     }
@@ -80,6 +86,8 @@ pub struct Processor {
     speaker: Option<SpeakerGate>,
     /// Détecteur mis de côté pendant qu'il est désactivé (évite de le recharger).
     speaker_off: Option<SpeakerGate>,
+    /// Retire le bruit de la pièce (profil enregistré pièce vide), si on l'a activé.
+    room: Option<room::RoomFilter>,
     delay: VecDeque<f32>, // échantillons nettoyés en attente (avance de VoiceGuard)
     lookahead: usize,
     /// Décisions d'ouverture en attente (voir `VAD_LEAD`).
@@ -143,6 +151,7 @@ impl Processor {
             makeup: Makeup::new(dfn_delay_frames),
             speaker: None,
             speaker_off: None,
+            room: None,
             delay: VecDeque::with_capacity((lookahead + 1) * 480),
             lookahead,
             decisions: VecDeque::with_capacity(32),
@@ -198,6 +207,17 @@ impl Processor {
         }
     }
 
+    /// Bruit de la pièce à retirer (`room::Learner`), ou `None` pour ne rien retirer.
+    pub fn set_room(&mut self, profile: Option<&[f32]>) {
+        self.room = profile.and_then(room::RoomFilter::new);
+    }
+
+    pub fn set_room_reduction_db(&mut self, db: f32) {
+        if let Some(r) = self.room.as_mut() {
+            r.set_reduction_db(db);
+        }
+    }
+
     pub fn speaker_gate(&mut self) -> Option<&mut SpeakerGate> {
         self.speaker.as_mut()
     }
@@ -215,6 +235,9 @@ impl Processor {
         }
         if self.guard_enabled {
             samples += self.lookahead * self.hop;
+        }
+        if self.room.is_some() {
+            samples += room::HOP;
         }
         samples as f32 * 1000.0 / SAMPLE_RATE as f32
     }
@@ -244,6 +267,8 @@ impl Processor {
                 }
             }
             Param::GuardThreshold => self.guard.params.threshold = value.clamp(0.05, 0.99),
+            Param::GuardAttackMs => self.guard.set_attack_ms(value),
+            Param::GuardReleaseMs => self.guard.set_release_ms(value),
             Param::GuardFloorDb => self.guard.params.floor_db = value.clamp(-100.0, 0.0),
             Param::GuardHangoverMs => self.guard.params.hangover_frames = (value.clamp(0.0, 2000.0) / 10.0).round() as u32,
             Param::Makeup => self.makeup.enabled = value != 0.0,
@@ -283,7 +308,9 @@ impl Processor {
             }
             // 2b. Est-ce ta voix ? (seulement avec une empreinte chargée)
             if let Some(s) = self.speaker.as_mut() {
-                who = s.frame(self.vad_prob >= 0.5).map_err(anyhow_lite::msg)?;
+                // seuil du filtre plus bas que 0,5 (voix faible) : l'analyse du locuteur suit, sinon une
+                // voix assez forte pour ouvrir ne serait jamais vérifiée
+                who = s.frame(self.vad_prob >= self.guard.params.threshold.min(0.5)).map_err(anyhow_lite::msg)?;
             }
         } else {
             self.vad_prob = f32::NAN;
@@ -299,6 +326,12 @@ impl Processor {
         } else {
             0.0
         };
+
+        // 3b. Bruit de la pièce. Après les détecteurs, exprès : ils jugent le son d'origine, donc
+        // l'option ne change rien à l'ouverture de la porte.
+        if let Some(r) = self.room.as_mut() {
+            r.process(&mut self.enhanced);
+        }
 
         if !self.guard_enabled {
             self.output.copy_from_slice(&self.enhanced);

@@ -1869,6 +1869,7 @@ dependencies = [
  "eframe",
  "hound",
  "nc-core",
+ "raw-window-handle",
  "realfft",
  "serde",
  "serde_json",

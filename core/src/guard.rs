@@ -13,7 +13,8 @@
 //!   - avance (lookahead) : le son est retardé de quelques trames, et la décision prise sur la trame
 //!     la plus récente s'applique à la trame retardée. Le gain s'ouvre donc *avant* le début du mot :
 //!     pas de première syllabe tronquée, malgré les 32 ms que met le VAD à réagir.
-//! Le gain est lissé échantillon par échantillon (ouverture en ~3 ms, fermeture en ~60 ms) : pas de clic.
+//! Le gain est lissé échantillon par échantillon (par défaut, ouverture en ~3 ms et fermeture en ~60 ms) :
+//! pas de clic.
 
 const EARLY_VAD: f32 = 0.25;
 const EARLY_LSNR: f32 = 20.0;
@@ -40,12 +41,30 @@ pub struct Guard {
     gain: f32,
     attack: f32,
     release: f32,
+    sample_rate: f32,
 }
+
+pub const ATTACK_MS: f32 = 3.0;
+pub const RELEASE_MS: f32 = 60.0;
 
 impl Guard {
     pub fn new(sample_rate: f32) -> Self {
-        let coef = |ms: f32| (-1.0 / (ms * 0.001 * sample_rate)).exp();
-        Self { params: GuardParams::default(), hang: 0, open: false, gain: 0.0, attack: coef(3.0), release: coef(60.0) }
+        let mut g = Self { params: GuardParams::default(), hang: 0, open: false, gain: 0.0, attack: 0.0, release: 0.0, sample_rate };
+        g.set_attack_ms(ATTACK_MS);
+        g.set_release_ms(RELEASE_MS);
+        g
+    }
+
+    fn coef(&self, ms: f32) -> f32 {
+        (-1.0 / (ms.clamp(0.5, 5000.0) * 0.001 * self.sample_rate)).exp()
+    }
+
+    pub fn set_attack_ms(&mut self, ms: f32) {
+        self.attack = self.coef(ms);
+    }
+
+    pub fn set_release_ms(&mut self, ms: f32) {
+        self.release = self.coef(ms);
     }
 
     /// Décision pour la trame la plus récente. `block` : la voix entendue n'est pas la tienne

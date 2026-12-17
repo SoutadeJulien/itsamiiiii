@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::Instant;
 
+use nc_core::room::Learner;
 use nc_core::{Param, Processor};
 use wasapi::*;
 
@@ -37,10 +38,24 @@ impl AtomicF32 {
 #[derive(Default)]
 pub struct Shared {
     pub enabled: AtomicBool,
+    pub muted: AtomicBool,
+    /// Volume ajouté à la sortie (facteur).
+    pub volume: AtomicF32,
     pub echo: AtomicBool,
     pub echo_network: AtomicBool,
     pub voice_gate: AtomicBool,
     pub only_me: AtomicBool,
+    pub threshold: AtomicF32,
+    pub attack_ms: AtomicF32,
+    pub release_ms: AtomicF32,
+    pub room: AtomicBool,
+    pub room_db: AtomicF32,
+    /// Enregistrement de la pièce vide : trames de 10 ms restantes (0 = pas en cours).
+    pub room_left: AtomicU32,
+    /// Un profil de la pièce existe pour ce micro.
+    pub room_ready: AtomicBool,
+    /// Pourquoi l'enregistrement de la pièce a échoué (vide sinon).
+    pub room_msg: Mutex<String>,
     stop: AtomicBool,
     pub running: AtomicBool,
     pub mic_db: AtomicF32,
@@ -61,15 +76,71 @@ pub struct Shared {
     pub voice_kind: AtomicU32,
     pub status: Mutex<String>,
     pub names: Mutex<[String; 3]>,
+    /// Écoute du micro : LISTEN_OFF, LISTEN_RAW ou LISTEN_PROCESSED.
+    pub listen: AtomicU32,
+    /// Pourquoi l'écoute s'est arrêtée toute seule (vide sinon).
+    pub listen_msg: Mutex<String>,
+    /// Signaux pour les graphes, remplis seulement pendant l'écoute.
+    pub scope: Mutex<Scope>,
+}
+
+pub const LISTEN_OFF: u32 = 0;
+pub const LISTEN_RAW: u32 = 1;
+pub const LISTEN_PROCESSED: u32 = 2;
+
+/// Trames (10 ms) d'historique des graphes, et échantillons gardés pour le spectre.
+pub const SCOPE_HOPS: usize = 500;
+pub const SCOPE_FFT: usize = 4096;
+
+/// Micro brut et sortie traitée, recalés l'un sur l'autre.
+#[derive(Default)]
+pub struct Scope {
+    /// Crête de chaque trame : [brut, traité].
+    pub peaks: VecDeque<[f32; 2]>,
+    /// Derniers échantillons : [brut, traité].
+    pub tail: [VecDeque<f32>; 2],
+}
+
+impl Scope {
+    fn push(&mut self, raw: &[f32], processed: &[f32]) {
+        let peak = |x: &[f32]| x.iter().fold(0.0f32, |m, v| m.max(v.abs()));
+        self.peaks.push_back([peak(raw), peak(processed)]);
+        if self.peaks.len() > SCOPE_HOPS {
+            self.peaks.pop_front();
+        }
+        for (t, x) in self.tail.iter_mut().zip([raw, processed]) {
+            t.extend(x);
+            let extra = t.len().saturating_sub(SCOPE_FFT);
+            t.drain(..extra);
+        }
+    }
 }
 
 impl Shared {
     pub fn apply(&self, s: &Settings) {
         self.enabled.store(s.enabled, Relaxed);
+        self.muted.store(s.muted, Relaxed);
+        self.volume.set(10f32.powf(s.volume_db as f32 / 20.0));
         self.echo.store(s.echo, Relaxed);
         self.echo_network.store(s.echo_network, Relaxed);
         self.voice_gate.store(s.voice_gate, Relaxed);
         self.only_me.store(s.only_me, Relaxed);
+        self.threshold.set(s.voice_threshold());
+        self.attack_ms.set(s.attack_ms as f32);
+        self.release_ms.set(s.release_ms as f32);
+        self.room.store(s.room, Relaxed);
+        self.room_db.set(s.room_db as f32);
+    }
+    /// Démarre, change ou arrête l'écoute du micro.
+    pub fn set_listen(&self, mode: u32) {
+        if self.listen.swap(mode, Relaxed) == LISTEN_OFF && mode != LISTEN_OFF {
+            *self.scope.lock().unwrap() = Scope::default();
+            self.listen_msg.lock().unwrap().clear();
+        }
+    }
+    fn stop_listen(&self, msg: String) {
+        self.listen.store(LISTEN_OFF, Relaxed);
+        *self.listen_msg.lock().unwrap() = msg;
     }
     fn fail(&self, msg: String) {
         *self.status.lock().unwrap() = msg;
@@ -220,29 +291,99 @@ impl DriftReader {
     }
 }
 
-/// Limiteur de crête : jamais au-dessus de -1 dBFS (attaque immédiate, relâche ~100 ms).
+/// Alimente l'écoute et les graphes, trame par trame, depuis le fil du micro.
 #[derive(Default)]
+struct Monitor {
+    /// Micro brut en attente, pour l'afficher en face de la sortie traitée (qui arrive plus tard).
+    delay: VecDeque<Vec<f32>>,
+    /// Trames très fortes accumulées : signe d'un effet Larsen.
+    hot: u32,
+}
+
+impl Monitor {
+    const HOT_DB: f32 = -12.0;
+    const HOT_HOPS: u32 = 100;
+
+    fn tick(&mut self, sh: &Shared, q: &Mutex<Fifo>, raw: &[f32], processed: &[f32], latency_ms: f32) {
+        let mode = sh.listen.load(Relaxed);
+        if mode == LISTEN_OFF {
+            self.delay.clear();
+            self.hot = 0;
+            return;
+        }
+        let heard = if mode == LISTEN_RAW { raw } else { processed };
+        q.lock().unwrap().push(heard.iter().copied());
+        self.hot = if db(heard) > Self::HOT_DB { self.hot + 1 } else { self.hot.saturating_sub(2) };
+        if self.hot > Self::HOT_HOPS {
+            sh.stop_listen(
+                crate::i18n::t(
+                    "Stopped: the sound was looping between your speakers and your microphone. Use headphones.",
+                    "Arrêté : le son tournait en boucle entre tes enceintes et ton micro. Mets un casque.",
+                )
+                .into(),
+            );
+            return;
+        }
+        self.delay.push_back(raw.to_vec());
+        let keep = (latency_ms / 10.0).round() as usize + 1;
+        if self.delay.len() >= keep {
+            let extra = self.delay.len() - keep;
+            self.delay.drain(..extra);
+            let aligned = self.delay.pop_front().unwrap();
+            sh.scope.lock().unwrap().push(&aligned, processed);
+        }
+    }
+}
+
+/// Limiteur de crête : jamais au-dessus de -1 dBFS. Il regarde 1,5 ms en avance et baisse le gain en
+/// pente douce : un fort volume de sortie ne fait pas craquer la voix.
 struct Limiter {
+    /// Échantillons en attente, gain qu'il faudrait à chacun, et gains tenus sur la même durée.
+    wait: VecDeque<f32>,
+    need: VecDeque<f32>,
+    held: VecDeque<f32>,
     gain: f32,
+}
+
+impl Default for Limiter {
+    fn default() -> Self {
+        let full = |v: f32| VecDeque::from(vec![v; Self::AHEAD]);
+        Self { wait: full(0.0), need: full(1.0), held: full(1.0), gain: 1.0 }
+    }
 }
 
 impl Limiter {
     const CEIL: f32 = 0.89;
+    const AHEAD: usize = 72;
+    /// Remontée du gain : ~100 ms.
+    const RELEASE: f32 = 1.0 / 4800.0;
+
     fn process(&mut self, x: &mut [f32]) {
-        if self.gain == 0.0 {
-            self.gain = 1.0;
+        fn slide(q: &mut VecDeque<f32>, v: f32) {
+            q.pop_front();
+            q.push_back(v);
         }
-        let peak = x.iter().fold(0.0f32, |m, v| m.max(v.abs()));
-        let target = if peak * self.gain > Self::CEIL { Self::CEIL / peak } else { 1.0 };
-        let start = self.gain;
-        // vers le bas : tout de suite sur la trame ; vers le haut : doucement
-        let end = if target < start { target } else { start + (target - start) * 0.1 };
-        let n = x.len() as f32;
+        for v in x {
+            slide(&mut self.wait, *v);
+            slide(&mut self.need, (Self::CEIL / v.abs().max(1e-9)).min(1.0));
+            let min = self.need.iter().copied().fold(1.0, f32::min);
+            self.gain = if min < self.gain { min } else { self.gain + (min - self.gain) * Self::RELEASE };
+            slide(&mut self.held, self.gain);
+            *v = self.wait[0] * self.held.iter().sum::<f32>() / Self::AHEAD as f32;
+        }
+    }
+}
+
+/// Gain qui rejoint sa nouvelle valeur en une trame, sans clic.
+struct Ramp(f32);
+
+impl Ramp {
+    fn process(&mut self, x: &mut [f32], target: f32) {
+        let (start, n) = (self.0, x.len() as f32);
         for (i, v) in x.iter_mut().enumerate() {
-            let g = if target < start { end } else { start + (end - start) * i as f32 / n };
-            *v *= g;
+            *v *= start + (target - start) * (i + 1) as f32 / n;
         }
-        self.gain = end;
+        self.0 = target;
     }
 }
 
@@ -251,16 +392,21 @@ impl Engine {
         shared.stop.store(false, Relaxed);
         shared.running.store(true, Relaxed);
         shared.apply(s);
+        shared.room_left.store(0, Relaxed);
+        shared.room_ready.store(false, Relaxed);
         *shared.status.lock().unwrap() = crate::i18n::t("Starting…", "Démarrage…").into();
         for m in [&shared.mic_db, &shared.speakers_db, &shared.out_db] {
             m.set(-100.0);
         }
         let spk = Arc::new(Mutex::new(Fifo { starved: true, ..Default::default() }));
         let out = Arc::new(Mutex::new(Fifo { starved: true, ..Default::default() }));
+        let mon = Arc::new(Mutex::new(Fifo { starved: true, ..Default::default() }));
         let mut threads = Vec::new();
-        let (sh, q, id) = (shared.clone(), spk.clone(), s.speakers.clone());
+        let (sh, q, id, out_id) = (shared.clone(), mon.clone(), s.monitor.clone(), s.output.clone());
+        threads.push(std::thread::spawn(move || monitor(&sh, &q, &id, &out_id)));
+        let (sh, q, id, mon_id) = (shared.clone(), spk.clone(), s.speakers.clone(), s.monitor.clone());
         threads.push(std::thread::spawn(move || {
-            if let Err(e) = loopback(&sh, &q, &id) {
+            if let Err(e) = loopback(&sh, &q, &id, &mon_id) {
                 sh.fail(format!("{} : {e}", crate::i18n::t("Speakers", "Enceintes")));
             }
         }));
@@ -272,7 +418,7 @@ impl Engine {
         }));
         let (sh, st) = (shared.clone(), s.clone());
         threads.push(std::thread::spawn(move || {
-            if let Err(e) = capture(&sh, &st, &spk, &out) {
+            if let Err(e) = capture(&sh, &st, &spk, &out, &mon) {
                 sh.fail(format!("{} : {e}", crate::i18n::t("Microphone", "Micro")));
             }
         }));
@@ -292,17 +438,44 @@ impl Engine {
     }
 }
 
-fn loopback(sh: &Shared, q: &Mutex<Fifo>, id: &str) -> Result<(), String> {
+/// Tout ce que joue l'ordinateur, sauf nous (Windows 10 2004 et suivants).
+fn open_without_us() -> Result<Stream, String> {
+    let e = |e: WasapiError| e.to_string();
+    let channels = 2;
+    let mut client = AudioClient::new_application_loopback_client(std::process::id(), false).map_err(e)?;
+    let fmt = WaveFormat::new(32, 32, &SampleType::Float, SR, channels, None);
+    let mode = StreamMode::EventsShared { autoconvert: true, buffer_duration_hns: 1_000_000 };
+    client.initialize_client(&fmt, &Direction::Capture, &mode).map_err(e)?;
+    let event = client.set_get_eventhandle().map_err(e)?;
+    Ok(Stream { client, event, channels })
+}
+
+/// Capte ce qui part vers les enceintes (référence de l'anti-écho). Pendant une écoute sur ces mêmes
+/// enceintes, on s'en retire : sinon ta voix, rejouée en retard, passerait pour de l'écho et serait
+/// affaiblie de 2 à 3 dB (mesuré), y compris dans Discord.
+fn loopback(sh: &Shared, q: &Mutex<Fifo>, id: &str, mon_id: &str) -> Result<(), String> {
     initialize_mta().ok().map_err(|e| e.to_string())?;
     let dev = find(Direction::Render, id)?;
     sh.names.lock().unwrap()[1] = dev.get_friendlyname().unwrap_or_default();
-    let st = open(&dev, true)?;
+    while !sh.stop.load(Relaxed) {
+        let listening = sh.listen.load(Relaxed) != LISTEN_OFF;
+        let same = listening && find(Direction::Render, mon_id).is_ok_and(|m| m.get_id().ok() == dev.get_id().ok());
+        let st = match same.then(open_without_us) {
+            Some(Ok(st)) => st,
+            _ => open(&dev, true)?,
+        };
+        pump(sh, q, &st, &|| !sh.stop.load(Relaxed) && (sh.listen.load(Relaxed) != LISTEN_OFF) == listening)?;
+    }
+    Ok(())
+}
+
+fn pump(sh: &Shared, q: &Mutex<Fifo>, st: &Stream, go: &dyn Fn() -> bool) -> Result<(), String> {
     let cc = st.client.get_audiocaptureclient().map_err(|e| e.to_string())?;
     st.client.start_stream().map_err(|e| e.to_string())?;
     let bpf = 4 * st.channels;
     let mut raw = vec![0u8; bpf * SR];
     let mut lvl = Vec::new();
-    while !sh.stop.load(Relaxed) {
+    while go() {
         if st.event.wait_for_event(100).is_err() {
             sh.speakers_db.set(-100.0);
             continue;
@@ -330,15 +503,50 @@ fn render(sh: &Shared, q: &Mutex<Fifo>, id: &str) -> Result<(), String> {
     let dev = find_output(id)?;
     sh.names.lock().unwrap()[2] = dev.get_friendlyname().unwrap_or_default();
     let st = open(&dev, false).map_err(|e| format!("{} : {e}", crate::i18n::t("Output", "Sortie")))?;
+    play(sh, q, &st, &|| !sh.stop.load(Relaxed), true)
+}
+
+/// Écoute du micro : ouvre le casque (ou la sortie choisie) seulement quand on la demande. Une panne
+/// ici arrête l'écoute, jamais le micro virtuel.
+fn monitor(sh: &Shared, q: &Mutex<Fifo>, id: &str, out_id: &str) {
+    let _ = initialize_mta();
+    while !sh.stop.load(Relaxed) {
+        if sh.listen.load(Relaxed) == LISTEN_OFF {
+            std::thread::sleep(std::time::Duration::from_millis(30));
+            continue;
+        }
+        let r = find(Direction::Render, id).and_then(|dev| {
+            if find_output(out_id).is_ok_and(|o| o.get_id().ok() == dev.get_id().ok()) {
+                return Err(crate::i18n::t(
+                    "Pick your headphones below: this output is the virtual cable.",
+                    "Choisis ton casque ci-dessous : cette sortie est le câble virtuel.",
+                )
+                .into());
+            }
+            let st = open(&dev, false)?;
+            *q.lock().unwrap() = Fifo { starved: true, ..Default::default() };
+            play(sh, q, &st, &|| !sh.stop.load(Relaxed) && sh.listen.load(Relaxed) != LISTEN_OFF, false)
+        });
+        if let Err(e) = r {
+            sh.stop_listen(e);
+        }
+    }
+}
+
+/// Joue une réserve sur un appareil tant que `go` le dit. `main` : c'est la sortie du micro virtuel,
+/// on compte ses échantillons et ses coupures.
+fn play(sh: &Shared, q: &Mutex<Fifo>, st: &Stream, go: &dyn Fn() -> bool, main: bool) -> Result<(), String> {
     let rc = st.client.get_audiorenderclient().map_err(|e| e.to_string())?;
     let mut mono = vec![0f32; SR];
     let mut raw = vec![0u8; 4 * st.channels * SR];
     let total = st.client.get_buffer_size().map_err(|e| e.to_string())? as usize;
     let mut started = false;
+    // essai : NC_MUTE=1 n'envoie que du silence au câble virtuel
+    let mute = main && std::env::var("NC_MUTE").is_ok();
     // réserve de 40 ms : le traitement d'une trame prend parfois plus de 10 ms
     let mut reader = DriftReader::new(OUT_RESERVE);
     st.client.start_stream().map_err(|e| e.to_string())?;
-    while !sh.stop.load(Relaxed) {
+    while go() {
         if st.event.wait_for_event(100).is_err() {
             continue;
         }
@@ -355,7 +563,7 @@ fn render(sh: &Shared, q: &Mutex<Fifo>, id: &str) -> Result<(), String> {
             let pad = (HOP - queued - n).min(free - n);
             mono[n..n + pad].fill(0.0);
             n += pad;
-            if started {
+            if started && main {
                 sh.dropouts.fetch_add(1, Relaxed);
             }
         }
@@ -363,19 +571,24 @@ fn render(sh: &Shared, q: &Mutex<Fifo>, id: &str) -> Result<(), String> {
             continue;
         }
         let bytes = &mut raw[..n * 4 * st.channels];
+        if mute {
+            mono[..n].fill(0.0);
+        }
         for (f, x) in bytes.chunks_mut(4 * st.channels).zip(&mono[..n]) {
             for c in f.chunks_mut(4) {
                 c.copy_from_slice(&x.to_le_bytes());
             }
         }
         rc.write_to_device(n, bytes, None).map_err(|e| e.to_string())?;
-        sh.out_count.fetch_add(n as u64, Relaxed);
+        if main {
+            sh.out_count.fetch_add(n as u64, Relaxed);
+        }
     }
     st.client.stop_stream().ok();
     Ok(())
 }
 
-fn capture(sh: &Shared, s: &Settings, spk: &Mutex<Fifo>, out: &Mutex<Fifo>) -> Result<(), String> {
+fn capture(sh: &Shared, s: &Settings, spk: &Mutex<Fifo>, out: &Mutex<Fifo>, mon: &Mutex<Fifo>) -> Result<(), String> {
     initialize_mta().ok().map_err(|e| e.to_string())?;
     // modèles : chargés avant d'ouvrir le micro
     let lookahead = (s.lookahead_ms as usize / 10).clamp(3, 50);
@@ -411,6 +624,15 @@ fn capture(sh: &Shared, s: &Settings, spk: &Mutex<Fifo>, out: &Mutex<Fifo>) -> R
     let mut busy = 0.0f32;
     let mut spk_reader = DriftReader::new(3 * HOP);
     let mut limiter = Limiter::default();
+    let mut volume = Ramp(sh.volume.get());
+    let mut mute = Ramp(0.0);
+    // bruit de la pièce : profil chargé, celui que le filtre utilise (0 aucun, 1 brut, 2 après anti-écho), apprentissage
+    let mic_id = dev.get_id().unwrap_or_default();
+    let mut room = crate::profile::load_room(&mic_id, ch);
+    sh.room_ready.store(room.is_some(), Relaxed);
+    let mut room_used = 0;
+    let mut learn: Option<[Learner; 2]> = None;
+    let mut monitor = Monitor::default();
     // essai : NC_TAP=dossier enregistre micro / référence / sortie
     let tap = std::env::var("NC_TAP").ok();
     let mut taps: [Vec<f32>; 3] = Default::default();
@@ -422,7 +644,10 @@ fn capture(sh: &Shared, s: &Settings, spk: &Mutex<Fifo>, out: &Mutex<Fifo>) -> R
     });
     let mut file_pos = 0;
     st.client.start_stream().map_err(|e| e.to_string())?;
-    *sh.status.lock().unwrap() = String::new();
+    // la sortie a pu échouer pendant le chargement : on n'efface pas son message
+    if !sh.stop.load(Relaxed) {
+        sh.status.lock().unwrap().clear();
+    }
     while !sh.stop.load(Relaxed) {
         if st.event.wait_for_event(200).is_err() {
             continue;
@@ -455,25 +680,72 @@ fn capture(sh: &Shared, s: &Settings, spk: &Mutex<Fifo>, out: &Mutex<Fifo>) -> R
             let got = spk_reader.read(&mut spk.lock().unwrap(), &mut r);
             r[got..].fill(0.0);
             sh.mic_db.set(db(&x));
-            if !sh.enabled.load(Relaxed) {
-                out.lock().unwrap().push(x.iter().copied());
-                sh.out_db.set(db(&x));
+            let echo = sh.echo.load(Relaxed);
+            let left = sh.room_left.load(Relaxed);
+            let enabled = sh.enabled.load(Relaxed);
+            if (enabled && echo) || left > 0 {
+                ek.residual_enabled = sh.echo_network.load(Relaxed);
+                ek.process(&x, &r, &mut e);
+            }
+            if left > 0 {
+                let l = learn.get_or_insert_with(Default::default);
+                l[0].push(&x);
+                l[1].push(&e);
+                if left == 1 {
+                    let [a, b] = learn.take().unwrap();
+                    let msg = match (a.finish(), b.finish()) {
+                        (Some(raw), Some(echo)) => {
+                            let p = crate::profile::Room { mic: mic_id.clone(), channel: ch, raw, echo };
+                            let saved = crate::profile::save_room(&p);
+                            room = Some(p);
+                            room_used = 0;
+                            sh.room_ready.store(true, Relaxed);
+                            saved.err().unwrap_or_default()
+                        }
+                        _ => crate::i18n::t("Recording too short.", "Enregistrement trop court.").into(),
+                    };
+                    *sh.room_msg.lock().unwrap() = msg;
+                }
+                // une annulation (0) entre-temps n'est pas écrasée
+                let _ = sh.room_left.compare_exchange(left, left - 1, Relaxed, Relaxed);
+            } else {
+                learn = None;
+            }
+            let heard = if sh.muted.load(Relaxed) { 0.0 } else { 1.0 };
+            if !enabled {
+                e.copy_from_slice(&x);
+                mute.process(&mut e, heard);
+                out.lock().unwrap().push(e.iter().copied());
+                monitor.tick(sh, mon, &x, &e, 0.0);
+                sh.out_db.set(db(&e));
                 sh.gate_open.store(true, Relaxed);
                 continue;
             }
-            if sh.echo.load(Relaxed) {
-                ek.residual_enabled = sh.echo_network.load(Relaxed);
-                ek.process(&x, &r, &mut e);
+            if echo {
                 sh.echo_delay_ms.set(ek.delay_ms as f32);
             } else {
                 e.copy_from_slice(&x);
                 sh.echo_delay_ms.set(f32::NAN);
             }
             proc.set_param(Param::GuardEnabled, sh.voice_gate.load(Relaxed) as u8 as f32);
+            proc.set_param(Param::GuardThreshold, sh.threshold.get());
+            proc.set_param(Param::GuardAttackMs, sh.attack_ms.get());
+            proc.set_param(Param::GuardReleaseMs, sh.release_ms.get());
             proc.set_speaker_enabled(sh.only_me.load(Relaxed));
+            let want = match &room {
+                Some(_) if sh.room.load(Relaxed) => 1 + echo as u32,
+                _ => 0,
+            };
+            if want != room_used {
+                proc.set_room(room.as_ref().filter(|_| want > 0).map(|p| if want == 2 { &p.echo[..] } else { &p.raw[..] }));
+                room_used = want;
+            }
+            proc.set_room_reduction_db(sh.room_db.get());
             proc.input.copy_from_slice(&e);
             proc.process()?;
+            volume.process(&mut proc.output, sh.volume.get());
             limiter.process(&mut proc.output);
+            mute.process(&mut proc.output, heard);
             out.lock().unwrap().push(proc.output.iter().copied());
             if tap.is_some() {
                 taps[0].extend_from_slice(&x);
@@ -483,7 +755,8 @@ fn capture(sh: &Shared, s: &Settings, spk: &Mutex<Fifo>, out: &Mutex<Fifo>) -> R
             sh.out_db.set(db(&proc.output));
             sh.gate_open.store(proc.stats[3] > 0.5, Relaxed);
             sh.who.store(proc.stats[10] as u32, Relaxed);
-            let echo_lat = if sh.echo.load(Relaxed) { ek.latency() as f32 / 48.0 } else { 0.0 };
+            let echo_lat = if echo { ek.latency() as f32 / 48.0 } else { 0.0 };
+            monitor.tick(sh, mon, &x, &proc.output, echo_lat + proc.latency_ms());
             sh.latency_ms.set(echo_lat + proc.latency_ms() + (OUT_RESERVE + DEVICE_AHEAD) as f32 / 48.0);
             busy = 0.98 * busy + 0.02 * t0.elapsed().as_secs_f32() / 0.01;
             sh.cpu.set(busy);
@@ -499,4 +772,47 @@ fn capture(sh: &Shared, s: &Settings, spk: &Mutex<Fifo>, out: &Mutex<Fifo>) -> R
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sine(n: usize, amp: f32) -> Vec<f32> {
+        (0..n).map(|i| amp * (std::f32::consts::TAU * 220.0 * i as f32 / SR as f32).sin()).collect()
+    }
+
+    #[test]
+    fn limiter_holds_ceiling_without_steps() {
+        // silence, puis voix poussée de 20 dB au-dessus du plafond
+        let mut x = vec![0.0; 10 * HOP];
+        x.extend(sine(50 * HOP, 8.0));
+        let mut l = Limiter::default();
+        x.chunks_mut(HOP).for_each(|c| l.process(c));
+        assert!(x.iter().all(|v| v.abs() <= 0.891));
+        let step = x.windows(2).map(|w| (w[1] - w[0]).abs()).fold(0.0, f32::max);
+        assert!(step < 0.1, "saut de {step}");
+    }
+
+    #[test]
+    fn limiter_leaves_quiet_sound_alone() {
+        let x = sine(20 * HOP, 0.5);
+        let mut y = x.clone();
+        let mut l = Limiter::default();
+        y.chunks_mut(HOP).for_each(|c| l.process(c));
+        for (a, b) in x.iter().zip(&y[Limiter::AHEAD - 1..]) {
+            assert!((a - b).abs() < 1e-5);
+        }
+    }
+
+    #[test]
+    fn mute_is_true_silence_after_one_hop() {
+        let mut r = Ramp(1.0);
+        let mut x = vec![0.5; HOP];
+        r.process(&mut x, 0.0);
+        assert!(x[0] > 0.49 && x[HOP - 1] == 0.0);
+        let mut x = vec![0.5; HOP];
+        r.process(&mut x, 0.0);
+        assert!(x.iter().all(|v| *v == 0.0));
+    }
 }

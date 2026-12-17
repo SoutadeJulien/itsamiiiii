@@ -1,10 +1,14 @@
 # noiseCanceller : ta voix seule
 
+<img src="packaging/logo.svg" alt="It's-a me!" width="360">
+
 *[English version](README.md)*
 
 noiseCanceller est un micro virtuel gratuit pour Windows 10 et 11 (64 bits). Il se place entre ton vrai
 micro et tes applis (Discord, Teams, OBS, jeux...). Seule ta voix passe. Le son de tes enceintes, les
 bruits de fond et, si tu veux, la voix des autres sont coupés.
+
+<img src="packaging/screenshots-fr.png" alt="Momo bouche fermée, avec les filtres ouverts, et avec tous les panneaux ouverts" width="100%">
 
 ## Installer
 
@@ -12,7 +16,7 @@ bruits de fond et, si tu veux, la voix des autres sont coupés.
    câble audio virtuel gratuit de VB-Audio. Télécharge-le sur <https://vb-audio.com/Cable/>,
    décompresse-le, clic droit sur `VBCABLE_Setup_x64.exe` > *Exécuter en tant qu'administrateur* >
    *Install Driver*, puis redémarre Windows.
-2. **Télécharge `noiseCanceller.exe`** depuis la [dernière version](../../releases/latest) et lance-le.
+2. **Télécharge `its-a-me.exe`** depuis la [dernière version](../../releases/latest) et lance-le.
    Il n'y a rien d'autre à installer. Windows SmartScreen peut signaler un éditeur inconnu, parce que
    l'appli n'est pas signée : clique sur *Informations complémentaires* > *Exécuter quand même*.
 3. **Dans Discord (ou toute autre appli), choisis « CABLE Output » comme micro.** Garde tes enceintes
@@ -23,7 +27,10 @@ panneau.
 
 ## Utiliser
 
-- **Périphériques :** la ligne du haut affiche `ton micro > CABLE Input`. Choisis un autre micro dans
+- **Le panneau, c'est Momo.** Ses dents sont les onglets : clique sur l'une d'elles et sa bouche s'ouvre
+  sur les réglages. Ses oreilles se dressent quand ta voix passe, il dort en pause, et il a la bouche
+  scotchée quand le micro est coupé.
+- **Périphériques :** son ventre (bouche fermée) affiche `ton micro > CABLE Input`. Choisis un autre micro dans
   *Périphériques*.
 - **Annulation d'écho des enceintes :** retire le son des enceintes que le micro capte.
 - **Filtre de voix :** coupe tout ce qui n'est pas de la parole (clavier, ventilateur, porte...).
@@ -44,7 +51,7 @@ outils d'entraînement et le paquet de voix d'exemple, depuis GitHub et PyPI.
 - Réglages et profil de voix : `%APPDATA%\noiseCanceller`
 - Outils d'entraînement : `%LOCALAPPDATA%\noiseCanceller` (environ 1,5 Go une fois installés)
 
-Pour tout supprimer, efface `noiseCanceller.exe` et ces deux dossiers, en décochant d'abord *Lancer au
+Pour tout supprimer, efface `its-a-me.exe` et ces deux dossiers, en décochant d'abord *Lancer au
 démarrage de Windows* si tu l'avais coché.
 
 ## Fonctionnement
@@ -65,7 +72,7 @@ Prérequis : Rust (stable, chaîne MSVC) sous Windows.
 
 ```powershell
 cd app
-cargo build --release          # app\target\release\noiseCanceller.exe
+cargo build --release          # app\target\release\its-a-me.exe
 ```
 
 Pour une version à distribuer (CRT statique, chemins de compilation masqués) : `tools\build-release.ps1`.

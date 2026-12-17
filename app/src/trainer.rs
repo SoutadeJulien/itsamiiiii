@@ -34,7 +34,7 @@ const PACKAGES: &[&str] = &[
 ];
 const NO_WINDOW: u32 = 0x0800_0000;
 /// Paquet d'affinage (tools/train_toi/build_pack.py), publié une fois dans sa propre Release GitHub.
-const DATA_URL: &str = "https://github.com/SoutadeJulien/noiseCanceller/releases/download/donnees-v1/affinage-donnees.zip";
+const DATA_URL: &str = "https://github.com/SoutadeJulien/its-a-me/releases/download/donnees-v1/affinage-donnees.zip";
 const DATA_SHA256: &str = "54f9b4c4cf2d620587bfb672771b47e8ec4ca5b3a98786afe8c62ab4522a1802";
 
 /// Empreinte SHA-256 d'un fichier, en hexadécimal.

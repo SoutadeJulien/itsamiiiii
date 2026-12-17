@@ -14,11 +14,12 @@ wasapi = "0.19"
 tract-onnx = "0.21.4"
 realfft = "3.3"
 eframe = { version = "0.38.0", default-features = false, features = ["glow", "default_fonts"] }
+raw-window-handle = "0.6.2"
 tray-icon = "0.28.0"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 winreg = "0.56.0"
-windows-sys = { version = "0.101.0", features = ["Win32_UI_WindowsAndMessaging", "Win32_Foundation", "Win32_System_Threading", "Win32_Security"] }
+windows-sys = { version = "0.101.0", features = ["Win32_UI_WindowsAndMessaging", "Win32_Foundation", "Win32_System_Threading", "Win32_Security", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_UI_Controls", "Win32_UI_Shell"] }
 
 [profile.release]
 opt-level = 3
@@ -26,5 +27,5 @@ lto = "thin"
 codegen-units = 4
 
 [[bin]]
-name = "noiseCanceller"
+name = "its-a-me"
 path = "src/main.rs"

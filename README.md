@@ -1,17 +1,21 @@
 # noiseCanceller: only your voice
 
+<img src="packaging/logo.svg" alt="It's-a me!" width="360">
+
 *[Version française](README.fr.md)*
 
 noiseCanceller is a free virtual microphone for Windows 10 and 11 (64-bit). It sits between your real
 microphone and your apps (Discord, Teams, OBS, games...). Only your voice goes through. The sound from
 your speakers, background noise and, if you want, other people's voices are cut.
 
+<img src="packaging/screenshots-en.png" alt="Momo with his mouth closed, with the filters open, and with every panel open" width="100%">
+
 ## Install
 
 1. **Install the virtual cable (once).** noiseCanceller sends its sound to VB-CABLE, a free virtual
    audio cable by VB-Audio. Download it from <https://vb-audio.com/Cable/>, unzip it, right-click
    `VBCABLE_Setup_x64.exe` > *Run as administrator* > *Install Driver*, then restart Windows.
-2. **Download `noiseCanceller.exe`** from the [latest release](../../releases/latest) and run it.
+2. **Download `its-a-me.exe`** from the [latest release](../../releases/latest) and run it.
    There is nothing else to install. Windows SmartScreen may warn about an unknown publisher, because
    the app is not code-signed: click *More info* > *Run anyway*.
 3. **In Discord (or any other app), choose "CABLE Output" as the microphone.** Keep your usual
@@ -21,7 +25,9 @@ The app lives in the notification area of the taskbar. Click its icon to open th
 
 ## Use
 
-- **Devices:** the top line shows `your microphone > CABLE Input`. Pick another microphone in *Devices*.
+- **The panel is Momo.** His teeth are the tabs: click one and his mouth opens on the settings. His ears
+  go up when your voice gets through, he sleeps when paused and is taped shut when muted.
+- **Devices:** his belly (mouth closed) shows `your microphone > CABLE Input`. Pick another microphone in *Devices*.
 - **Speaker echo cancellation:** removes the sound of your speakers picked up by the microphone.
 - **Voice filter:** cuts everything that is not speech (keyboard, fan, door...).
 - **Only your voice:** also cuts other people's voices. Record your voice first: in *Your voice*,
@@ -41,7 +47,7 @@ sample voice pack from GitHub and PyPI.
 - Settings and voice profile: `%APPDATA%\noiseCanceller`
 - Training tools: `%LOCALAPPDATA%\noiseCanceller` (about 1.5 GB once installed)
 
-To remove everything, delete `noiseCanceller.exe` and these two folders, and untick *Start with
+To remove everything, delete `its-a-me.exe` and these two folders, and untick *Start with
 Windows* first if you ticked it.
 
 ## How it works
@@ -61,7 +67,7 @@ Requirements: Rust (stable, MSVC toolchain) on Windows.
 
 ```powershell
 cd app
-cargo build --release          # app\target\release\noiseCanceller.exe
+cargo build --release          # app\target\release\its-a-me.exe
 ```
 
 For a release build (static C runtime, build paths hidden in the exe): `tools\build-release.ps1`.

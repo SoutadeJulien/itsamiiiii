@@ -92,6 +92,15 @@ fn run(input: &[f32], mode: &str, lookahead: usize) -> Run {
             if let Some(t) = arg(&args, "--min-voiced") { g.params.min_voiced = t.parse().unwrap(); }
         }
     }
+    // --room pièce_vide.wav [--room-db 10]
+    if let Some(v) = arg(&args, "--room") {
+        let mut l = nc_core::room::Learner::default();
+        read_mono(v).chunks_exact(nc_core::room::HOP).for_each(|c| l.push(c));
+        p.set_room(Some(&l.finish().expect("pièce : trop court")));
+        if let Some(d) = arg(&args, "--room-db") {
+            p.set_room_reduction_db(d.parse().unwrap());
+        }
+    }
     let hop = p.hop_size();
     let latency = (p.latency_ms() * SAMPLE_RATE as f32 / 1000.0).round() as usize;
     let mut out = Vec::with_capacity(input.len() + latency + hop);

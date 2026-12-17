@@ -5,7 +5,7 @@ noiseCanceller is distributed free of charge. It includes or uses the following 
 noiseCanceller est distribué gratuitement. Il contient ou utilise les œuvres tierces suivantes.
 
 
-Inside noiseCanceller.exe / Dans noiseCanceller.exe
+Inside its-a-me.exe / Dans its-a-me.exe
 ---------------------------------------------------
 Silero VAD (silero_vad_16k_op15.onnx)
   Silero Team, https://github.com/snakers4/silero-vad
