@@ -1,8 +1,8 @@
-noiseCanceller: models and data / modèles et données
+It's a me! Models and data / modèles et données
 =====================================================
 
-noiseCanceller is distributed free of charge. It includes or uses the following third-party works.
-noiseCanceller est distribué gratuitement. Il contient ou utilise les œuvres tierces suivantes.
+It's a me! is distributed free of charge. It includes or uses the following third-party works.
+It's a me! est distribué gratuitement. Il contient ou utilise les œuvres tierces suivantes.
 
 
 Inside itsame.exe / Dans itsame.exe
@@ -15,7 +15,7 @@ CAM++ speaker model trained on VoxCeleb (campplus_voxceleb_lm.onnx)
   WeSpeaker project, https://github.com/wenet-e2e/wespeaker
   Apache License 2.0 (text in THIRD-PARTY-RUST.txt)
 
-Residual echo network (res.onnx), trained for noiseCanceller on simulated sessions built from:
+Residual echo network (res.onnx), trained for It's a me! on simulated sessions built from:
   - songs from JamALT (https://huggingface.co/datasets/jamendolyrics/jam-alt), taken from Jamendo,
     under the Creative Commons licence chosen by each artist, some of them non-commercial;
   - LibriSpeech (V. Panayotov et al., https://www.openslr.org/12), CC BY 4.0;

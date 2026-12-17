@@ -1,4 +1,4 @@
-//! noiseCanceller : micro virtuel, ta voix seule. Icône près de l'horloge + panneau de réglages.
+//! It's a me! : micro virtuel, ta voix seule. Icône près de l'horloge + panneau de réglages.
 #![windows_subsystem = "windows"]
 
 mod momo;
@@ -349,7 +349,9 @@ impl eframe::App for App {
         let note = if trouble {
             String::new()
         } else {
-            format!("{}  >  {}\n{}", names[0], names[2], t("In Discord and other apps, pick \"CABLE Output\" as the microphone.", "Dans Discord et ailleurs, choisis « CABLE Output » comme micro."))
+            // l'autre bout du câble choisi : « CABLE Input (VB-Audio…) » s'appelle « CABLE Output » côté micro
+            let name = names[2].split(" (").next().unwrap_or_default();
+            if name.is_empty() { "CABLE Output".into() } else { name.replace("Input", "Output") }
         };
         let face = ui.interact(egui::Rect::from_min_size(rect.min + egui::vec2(60.0, 50.0), egui::vec2(350.0, 140.0)), ui.scope_id().with("visage"), egui::Sense::click());
         if face.clicked() {
@@ -390,7 +392,7 @@ impl eframe::App for App {
                         let lv = [self.level(ui, 0, sh.mic_db.get()), self.level(ui, 1, sh.speakers_db.get()), self.level(ui, 2, sh.out_db.get())];
                         meter(ui, t("Microphone", "Micro"), lv[0], MIC, t("What your microphone picks up, before any processing.", "Ce que capte ton micro, avant tout traitement."));
                         meter(ui, t("Speakers", "Enceintes"), lv[1], SPK, t("What the computer plays. This is what echo cancellation removes from your microphone.", "Ce que joue l'ordinateur. C'est ce que l'annulation d'écho retire de ton micro."));
-                        meter(ui, t("Output", "Sortie"), lv[2], ACCENT, t("What Discord and the other apps receive.", "Ce que reçoivent Discord et les autres applis."));
+                        meter(ui, t("Output", "Sortie"), lv[2], ACCENT, t("What your apps receive.", "Ce que reçoivent tes applis."));
                         ui.horizontal(|ui| {
                             fixed_label(ui, "");
                             let open = sh.gate_open.load(Relaxed);
@@ -1205,14 +1207,14 @@ fn open_url(url: &str) {
 /// Licences de l'appli, des modèles et des bibliothèques, intégrées à l'exe et ouvertes dans le Bloc-notes.
 fn show_licences() {
     const TEXT: &str = concat!(
-        "noiseCanceller\r\n==============\r\n\r\n",
+        "It's a me!\r\n==========\r\n\r\n",
         include_str!("../../LICENSE"),
         "\r\n\r\n",
         include_str!("../../packaging/LICENCES.txt"),
         "\r\n\r\n",
         include_str!("../../packaging/THIRD-PARTY-RUST.txt"),
     );
-    let path = std::env::temp_dir().join("noiseCanceller-licences.txt");
+    let path = std::env::temp_dir().join("itsame-licences.txt");
     if std::fs::write(&path, TEXT.replace("\r\n", "\n").replace('\n', "\r\n")).is_ok() {
         let _ = std::process::Command::new("notepad.exe").arg(path).spawn();
     }

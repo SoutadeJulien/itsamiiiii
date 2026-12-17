@@ -1,10 +1,10 @@
-# noiseCanceller : ta voix seule
+# It's a me! Ta voix seule
 
 <img src="packaging/logo.svg" alt="It's a me!" width="360">
 
 *[English version](README.md)*
 
-noiseCanceller est un micro virtuel gratuit pour Windows 10 et 11 (64 bits). Il se place entre ton vrai
+**It's a me!** est un micro virtuel gratuit pour Windows 10 et 11 (64 bits). Il se place entre ton vrai
 micro et tes applis (Discord, Teams, OBS, jeux...). Seule ta voix passe. Le son de tes enceintes, les
 bruits de fond et, si tu veux, la voix des autres sont coupés.
 
@@ -12,14 +12,14 @@ bruits de fond et, si tu veux, la voix des autres sont coupés.
 
 ## Installer
 
-1. **Installe le câble virtuel (une seule fois).** noiseCanceller envoie son son dans VB-CABLE, un
+1. **Installe le câble virtuel (une seule fois).** L'appli envoie son son dans VB-CABLE, un
    câble audio virtuel gratuit de VB-Audio. Télécharge-le sur <https://vb-audio.com/Cable/>,
    décompresse-le, clic droit sur `VBCABLE_Setup_x64.exe` > *Exécuter en tant qu'administrateur* >
    *Install Driver*, puis redémarre Windows.
 2. **Télécharge `itsame.exe`** depuis la [dernière version](../../releases/latest) et lance-le.
    Il n'y a rien d'autre à installer. Windows SmartScreen peut signaler un éditeur inconnu, parce que
    l'appli n'est pas signée : clique sur *Informations complémentaires* > *Exécuter quand même*.
-3. **Dans Discord (ou toute autre appli), choisis « CABLE Output » comme micro.** Garde tes enceintes
+3. **Dans tes applis (Discord, Teams, OBS, jeux...), choisis « CABLE Output » comme micro.** Garde tes enceintes
    ou ton casque habituels en sortie.
 
 L'appli vit dans la zone de notification de la barre des tâches. Clique sur son icône pour rouvrir le
@@ -30,8 +30,8 @@ panneau.
 - **Le panneau, c'est Momo.** Ses dents sont les onglets : clique sur l'une d'elles et sa bouche s'ouvre
   sur les réglages. Ses oreilles se dressent quand ta voix passe, il dort en pause, et il a la bouche
   scotchée quand le micro est coupé.
-- **Périphériques :** son ventre (bouche fermée) affiche `ton micro > CABLE Input`. Choisis un autre micro dans
-  *Périphériques*.
+- **Appareils :** choisis ton micro et tes enceintes. Bouche fermée, Momo te rappelle quel micro choisir
+  dans tes applis.
 - **Annulation d'écho des enceintes :** retire le son des enceintes que le micro capte.
 - **Filtre de voix :** coupe tout ce qui n'est pas de la parole (clavier, ventilateur, porte...).
 - **Seulement ta voix :** coupe aussi la voix des autres. Enregistre d'abord ta voix : dans
@@ -81,7 +81,7 @@ Organisation du dépôt : voir la [version anglaise](README.md#build-from-source
 
 ## Licence
 
-noiseCanceller est publié sous [licence MIT](LICENSE). Il utilise des modèles, données et bibliothèques
+It's a me! est publié sous [licence MIT](LICENSE). Il utilise des modèles, données et bibliothèques
 tiers sous leurs propres licences : voir [packaging/LICENCES.txt](packaging/LICENCES.txt) et
 [packaging/THIRD-PARTY-RUST.txt](packaging/THIRD-PARTY-RUST.txt). Les bruits d'exemple du paquet
 d'affinage (ESC-50) sont réservés à un usage non commercial.

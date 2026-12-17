@@ -1,10 +1,10 @@
-# noiseCanceller: only your voice
+# It's a me! Only your voice
 
 <img src="packaging/logo.svg" alt="It's a me!" width="360">
 
 *[Version française](README.fr.md)*
 
-noiseCanceller is a free virtual microphone for Windows 10 and 11 (64-bit). It sits between your real
+**It's a me!** is a free virtual microphone for Windows 10 and 11 (64-bit). It sits between your real
 microphone and your apps (Discord, Teams, OBS, games...). Only your voice goes through. The sound from
 your speakers, background noise and, if you want, other people's voices are cut.
 
@@ -12,13 +12,13 @@ your speakers, background noise and, if you want, other people's voices are cut.
 
 ## Install
 
-1. **Install the virtual cable (once).** noiseCanceller sends its sound to VB-CABLE, a free virtual
+1. **Install the virtual cable (once).** The app sends its sound to VB-CABLE, a free virtual
    audio cable by VB-Audio. Download it from <https://vb-audio.com/Cable/>, unzip it, right-click
    `VBCABLE_Setup_x64.exe` > *Run as administrator* > *Install Driver*, then restart Windows.
 2. **Download `itsame.exe`** from the [latest release](../../releases/latest) and run it.
    There is nothing else to install. Windows SmartScreen may warn about an unknown publisher, because
    the app is not code-signed: click *More info* > *Run anyway*.
-3. **In Discord (or any other app), choose "CABLE Output" as the microphone.** Keep your usual
+3. **In your apps (Discord, Teams, OBS, games...), choose "CABLE Output" as the microphone.** Keep your usual
    speakers or headset as the output.
 
 The app lives in the notification area of the taskbar. Click its icon to open the panel again.
@@ -27,7 +27,8 @@ The app lives in the notification area of the taskbar. Click its icon to open th
 
 - **The panel is Momo.** His teeth are the tabs: click one and his mouth opens on the settings. His ears
   go up when your voice gets through, he sleeps when paused and is taped shut when muted.
-- **Devices:** his belly (mouth closed) shows `your microphone > CABLE Input`. Pick another microphone in *Devices*.
+- **Devices:** pick your microphone and your speakers. With his mouth closed, Momo reminds you which
+  microphone to choose in your apps.
 - **Speaker echo cancellation:** removes the sound of your speakers picked up by the microphone.
 - **Voice filter:** cuts everything that is not speech (keyboard, fan, door...).
 - **Only your voice:** also cuts other people's voices. Record your voice first: in *Your voice*,
@@ -83,7 +84,7 @@ Repository layout:
 
 ## Licence
 
-noiseCanceller is released under the [MIT licence](LICENSE). It uses third-party models, data and
+It's a me! is released under the [MIT licence](LICENSE). It uses third-party models, data and
 libraries under their own licences: see [packaging/LICENCES.txt](packaging/LICENCES.txt) and
 [packaging/THIRD-PARTY-RUST.txt](packaging/THIRD-PARTY-RUST.txt). The sample noises of the fine-tuning
 pack (ESC-50) are for non-commercial use only.

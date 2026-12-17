@@ -245,7 +245,7 @@ impl Momo {
     }
 
     /// Avance l'animation et dessine tout, sauf le contenu de la bouche. `open` : dents ouvertes ;
-    /// `wide` : bouche grande ouverte quoi qu'il arrive ; `note` : texte sur le ventre.
+    /// `wide` : bouche grande ouverte quoi qu'il arrive ; `note` : nom du micro à choisir ailleurs, dans sa bulle.
     pub fn draw(&mut self, ui: &egui::Ui, rect: Rect, open: [bool; TEETH], forced: bool, wide: bool, mood: Mood, note: &str) -> Layout {
         let (time, dt) = ui.input(|i| (i.time, i.stable_dt.min(0.1)));
         let ms = (time * 1000.0 % 1.0e7) as f32;
@@ -305,10 +305,9 @@ impl Momo {
         arms.shape("M480 660C410 660 350 676 276 704C250 716 258 748 284 746C350 742 410 736 480 746Z", FUR, 7.0);
         low.line("M198 704l12 4M196 718l12 2M274 720l-12 4M276 734l-12 2", 4.0, INK);
         pen.line(&body, 7.0, INK);
-        if !note.is_empty() {
-            let g = painter.layout(note.into(), FontId::proportional(13.0), rgb(0x7A3F2A), 330.0);
-            let at = pen.at.map(pos2(CX - g.size().x / 2.0, 350.0));
-            painter.galley(at, g, INK);
+        // Scotché ou endormi, il ne parle pas ; fenêtre très basse, la bulle cacherait son micro.
+        if !note.is_empty() && !mood.muted && !mood.asleep && o < 0.5 && h > H - 90.0 {
+            bubble(&pen, note);
         }
 
         // visage
@@ -419,6 +418,24 @@ impl Momo {
         let inside = Rect::from_min_max(pen.at.map(pos2(48.0, top)), pen.at.map(pos2(W - 34.0, (tongue - 6.0).max(top))));
         Layout { teeth, inside, fade: (o * 2.0 - 1.0).clamp(0.0, 1.0) }
     }
+}
+
+/// Bulle : le micro à choisir dans les autres applis.
+fn bubble(pen: &Pen, mic: &str) {
+    pen.shape("M98 352H214L235 324L250 352H372Q392 352 392 372V444Q392 464 372 464H98Q78 464 78 444V372Q78 352 98 352Z", rgb(0xFFF6E6), 6.0);
+    let text = |s: &str, y: f32, font: FontId, c: Color32| {
+        let mut job = egui::text::LayoutJob::simple_singleline(s.into(), font, c);
+        job.wrap = egui::text::TextWrapping::truncate_at_width(270.0);
+        let g = pen.p.layout_job(job);
+        (pen.at.map(pos2(CX, y)) - g.size() / 2.0, g)
+    };
+    let (at, g) = text(t("In your apps, choose the microphone", "Dans tes applis, choisis le micro"), 376.0, FontId::proportional(14.0), INK);
+    pen.p.galley(at, g, INK);
+    let (at, g) = text(mic, 408.0, FontId::new(17.0, egui::FontFamily::Name("gras".into())), INK);
+    pen.p.rect(Rect::from_min_size(at, g.size()).expand2(vec2(20.0, 6.0)), 17.0, HONEY, Stroke::new(2.0, INK), egui::StrokeKind::Middle);
+    pen.p.galley(at, g, INK);
+    let (at, g) = text(t("calls, games, streaming, recording...", "appels, jeux, stream, enregistrement..."), 442.0, FontId::proportional(12.0), rgb(0x7A3F2A));
+    pen.p.galley(at, g, INK);
 }
 
 /// Grand œil mouillé, qui suit la souris.
