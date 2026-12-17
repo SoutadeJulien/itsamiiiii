@@ -1,5 +1,5 @@
-Rust libraries compiled into its-a-me.exe
-Bibliothèques Rust compilées dans its-a-me.exe
+Rust libraries compiled into itsame.exe
+Bibliothèques Rust compilées dans itsame.exe
 
 accesskit 0.25.2 : MIT OR Apache-2.0
 adler2 2.0.1 : 0BSD OR MIT OR Apache-2.0

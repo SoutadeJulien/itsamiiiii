@@ -1,6 +1,6 @@
 # noiseCanceller : ta voix seule
 
-<img src="packaging/logo.svg" alt="It's-a me!" width="360">
+<img src="packaging/logo.svg" alt="It's a me!" width="360">
 
 *[English version](README.md)*
 
@@ -16,7 +16,7 @@ bruits de fond et, si tu veux, la voix des autres sont coupés.
    câble audio virtuel gratuit de VB-Audio. Télécharge-le sur <https://vb-audio.com/Cable/>,
    décompresse-le, clic droit sur `VBCABLE_Setup_x64.exe` > *Exécuter en tant qu'administrateur* >
    *Install Driver*, puis redémarre Windows.
-2. **Télécharge `its-a-me.exe`** depuis la [dernière version](../../releases/latest) et lance-le.
+2. **Télécharge `itsame.exe`** depuis la [dernière version](../../releases/latest) et lance-le.
    Il n'y a rien d'autre à installer. Windows SmartScreen peut signaler un éditeur inconnu, parce que
    l'appli n'est pas signée : clique sur *Informations complémentaires* > *Exécuter quand même*.
 3. **Dans Discord (ou toute autre appli), choisis « CABLE Output » comme micro.** Garde tes enceintes
@@ -51,7 +51,7 @@ outils d'entraînement et le paquet de voix d'exemple, depuis GitHub et PyPI.
 - Réglages et profil de voix : `%APPDATA%\noiseCanceller`
 - Outils d'entraînement : `%LOCALAPPDATA%\noiseCanceller` (environ 1,5 Go une fois installés)
 
-Pour tout supprimer, efface `its-a-me.exe` et ces deux dossiers, en décochant d'abord *Lancer au
+Pour tout supprimer, efface `itsame.exe` et ces deux dossiers, en décochant d'abord *Lancer au
 démarrage de Windows* si tu l'avais coché.
 
 ## Fonctionnement
@@ -72,7 +72,7 @@ Prérequis : Rust (stable, chaîne MSVC) sous Windows.
 
 ```powershell
 cd app
-cargo build --release          # app\target\release\its-a-me.exe
+cargo build --release          # app\target\release\itsame.exe
 ```
 
 Pour une version à distribuer (CRT statique, chemins de compilation masqués) : `tools\build-release.ps1`.

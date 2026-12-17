@@ -1,4 +1,4 @@
-"""Liste les crates Rust réellement liées dans its-a-me.exe et assemble leurs textes de licence."""
+"""Liste les crates Rust réellement liées dans itsame.exe et assemble leurs textes de licence."""
 import json, subprocess, sys, pathlib
 
 app = sys.argv[1]
@@ -39,7 +39,7 @@ for p in crates:
         texts.append(f"=== {p['name']} {p['version']} : {f.name} ===\n{f.read_text(encoding='utf-8', errors='replace').strip()}\n")
 
 out.write_text(
-    "Rust libraries compiled into its-a-me.exe\n"
-    "Bibliothèques Rust compilées dans its-a-me.exe\n\n" + header +
+    "Rust libraries compiled into itsame.exe\n"
+    "Bibliothèques Rust compilées dans itsame.exe\n\n" + header +
     "\n\n\nLicence texts / Textes des licences\n\n" + "\n".join(texts), encoding="utf-8")
 print(len(crates), "crates;", "sans fichier de licence :", ", ".join(missing) or "aucune")

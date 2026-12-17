@@ -213,7 +213,7 @@ impl App {
 }
 
 fn title() -> &'static str {
-    "It's-a me!"
+    "It's a me!"
 }
 
 fn meter(ui: &mut egui::Ui, label: &str, db: f32, color: egui::Color32, help: &str) {

@@ -1,6 +1,6 @@
 # noiseCanceller: only your voice
 
-<img src="packaging/logo.svg" alt="It's-a me!" width="360">
+<img src="packaging/logo.svg" alt="It's a me!" width="360">
 
 *[Version française](README.fr.md)*
 
@@ -15,7 +15,7 @@ your speakers, background noise and, if you want, other people's voices are cut.
 1. **Install the virtual cable (once).** noiseCanceller sends its sound to VB-CABLE, a free virtual
    audio cable by VB-Audio. Download it from <https://vb-audio.com/Cable/>, unzip it, right-click
    `VBCABLE_Setup_x64.exe` > *Run as administrator* > *Install Driver*, then restart Windows.
-2. **Download `its-a-me.exe`** from the [latest release](../../releases/latest) and run it.
+2. **Download `itsame.exe`** from the [latest release](../../releases/latest) and run it.
    There is nothing else to install. Windows SmartScreen may warn about an unknown publisher, because
    the app is not code-signed: click *More info* > *Run anyway*.
 3. **In Discord (or any other app), choose "CABLE Output" as the microphone.** Keep your usual
@@ -47,7 +47,7 @@ sample voice pack from GitHub and PyPI.
 - Settings and voice profile: `%APPDATA%\noiseCanceller`
 - Training tools: `%LOCALAPPDATA%\noiseCanceller` (about 1.5 GB once installed)
 
-To remove everything, delete `its-a-me.exe` and these two folders, and untick *Start with
+To remove everything, delete `itsame.exe` and these two folders, and untick *Start with
 Windows* first if you ticked it.
 
 ## How it works
@@ -67,7 +67,7 @@ Requirements: Rust (stable, MSVC toolchain) on Windows.
 
 ```powershell
 cd app
-cargo build --release          # app\target\release\its-a-me.exe
+cargo build --release          # app\target\release\itsame.exe
 ```
 
 For a release build (static C runtime, build paths hidden in the exe): `tools\build-release.ps1`.
