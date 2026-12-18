@@ -225,8 +225,7 @@
   </div>
 
   <h3>What it changes</h3>
-  <p>When other people talk, how much of it ends up in your calls?</p>
-  <svg viewBox="0 0 940 300" aria-label="Other people heard: 81% without recognition, 11% with recognition">
+  <svg viewBox="0 0 940 260" aria-label="A stranger's sentence: 81% heard without recognition, 11% with recognition">
     <g id="dots1"></g>
   </svg>
   <p class="muted">Your own voice is kept 97% of the time in every case. Measured on a recorded test conversation, with the app's default settings.</p>
@@ -269,7 +268,7 @@
   <p class="muted">Each recorded voice can get its own trained AI. A check mark next to the name shows it's done.</p>
 
   <h4 class="mini">The result</h4>
-  <svg viewBox="0 0 940 300" aria-label="Other people heard: 11% before training, 5% after">
+  <svg viewBox="0 0 940 260" aria-label="A stranger's sentence: 11% heard before training, 5% after">
     <g id="dots2"></g>
   </svg>
   <p class="muted">Same test conversation. Your own voice: still kept 97% of the time.</p>
@@ -472,23 +471,33 @@ function bars(id, title, items) {
     el(g, 'text', { x: 340, y: y + 30, 'font-size': 24, fill: C.cream, class: 'b' }, pct + '%');
   });
 }
-/* ---------- 100-dot grids ---------- */
-function dots(id, items) {
+/* ---------- a stranger's sentence: what gets through ---------- */
+function wave(id, items) {
   const g = $(id);
-  items.forEach(([label, n, col], k) => {
-    const x0 = 40 + k * 470, w = 400;
-    el(g, 'text', { x: x0 + w / 2, y: 26, 'text-anchor': 'middle', 'font-size': 16, fill: C.honey, class: 'b' }, label);
-    for (let i = 0; i < 100; i++) {
-      const cx = x0 + 20 + (i % 20) * 19, cy = 60 + Math.floor(i / 20) * 34;
-      const on = i < n;
-      el(g, 'circle', { cx, cy, r: 7.5, fill: on ? col : 'rgba(255,241,220,.12)', stroke: on ? C.ink : 'none', 'stroke-width': 1.5 });
+  el(g, 'text', { x: 0, y: 20, 'font-size': 14, fill: C.cream, opacity: .8 }, 'Another person says a sentence. What reaches your call:');
+  items.forEach(([label, p, col, gaps], k) => {
+    let sd = 5; const r = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+    const y = 78 + k * 90, x0 = 200, N = 120, cut = Math.round(N * p / 100);
+    // without recognition: the lost part is short gaps spread across the sentence
+    const off = new Set();
+    if (gaps) for (const c of [14, 38, 61, 83, 104]) for (let i = 0; i < Math.round((N - cut) / 5); i++) off.add(c + i);
+    el(g, 'text', { x: 0, y: y + 6, 'font-size': 15, fill: C.honey, class: 'b' }, label);
+    for (let i = 0; i < N; i++) {
+      const h = (10 + r() * 40) * (0.35 + 0.65 * Math.sin(Math.PI * (i + 4) / (N + 8)));
+      const on = gaps ? !off.has(i) : i < cut;
+      el(g, 'rect', { x: x0 + i * 5, y: y - h / 2, width: 3.2, height: h, rx: 1.5, fill: on ? col : 'rgba(255,241,220,.14)' });
     }
-    el(g, 'text', { x: x0 + w / 2, y: 262, 'text-anchor': 'middle', 'font-size': 34, fill: C.cream, class: 'b' }, n + '%');
-    el(g, 'text', { x: x0 + w / 2, y: 288, 'text-anchor': 'middle', 'font-size': 13, fill: C.cream, opacity: .75 }, 'of what other people say gets through');
+    if (!gaps) {
+      const cx = x0 + cut * 5 - 1;
+      el(g, 'line', { x1: cx, y1: y - 32, x2: cx, y2: y + 32, stroke: C.pink, 'stroke-width': 2.5, 'stroke-dasharray': '5 4' });
+      el(g, 'text', { x: cx + 8, y: y - 18, 'font-size': 16 }, '✂️');
+    }
+    el(g, 'text', { x: x0 + N * 5 + 18, y: y + 10, 'font-size': 26, fill: C.cream, class: 'b' }, p + '%');
   });
+  el(g, 'text', { x: 0, y: 78 + items.length * 90 - 12, 'font-size': 13, fill: C.cream, opacity: .7 }, 'in color: heard · faded: cut');
 }
-dots('dots1', [['Without recognition', 81, C.lilac], ['With recognition', 11, C.pink]]);
-dots('dots2', [['Before training', 11, C.pink], ['After training', 5, C.honey]]);
+wave('dots1', [['Without recognition', 81, C.lilac, true], ['With recognition', 11, C.pink]]);
+wave('dots2', [['Before training', 11, C.pink], ['After training', 5, C.honey]]);
 
 /* ---------- detector training ---------- */
 (() => {
