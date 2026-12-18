@@ -1,6 +1,6 @@
 [package]
 name = "nc-app"
-version = "0.2.2"
+version = "0.3.0"
 edition = "2021"
 description = "Micro virtuel : ta voix seule, sans écho des enceintes"
 

@@ -1863,7 +1863,7 @@ dependencies = [
 
 [[package]]
 name = "nc-app"
-version = "0.2.2"
+version = "0.3.0"
 dependencies = [
  "cpal",
  "eframe",
@@ -1884,7 +1884,7 @@ dependencies = [
 
 [[package]]
 name = "nc-core"
-version = "0.2.2"
+version = "0.3.0"
 dependencies = [
  "realfft",
  "tract-onnx",

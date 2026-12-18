@@ -1,6 +1,6 @@
 [package]
 name = "nc-core"
-version = "0.2.2"
+version = "0.3.0"
 edition = "2021"
 description = "Filtre de voix du micro : VoiceGuard (détection de voix humaine) et reconnaissance des voix"
 license = "MIT OR Apache-2.0"
