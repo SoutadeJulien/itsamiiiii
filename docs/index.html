@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>It's a miiiii! — how it works</title>
+<style>
+  :root {
+    --ink: #2B1426; --night: #3F3270; --cream: #FFF1DC; --honey: #FFD451;
+    --throat: #5A1638; --fur: #FFB98A; --fur-dark: #EE9463; --pink: #FF8FA0;
+    --tongue: #FF7B93; --tooth: #FFF6E6; --lilac: #C9BFEA; --mic: #5B4B9A;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0; background: var(--night); color: var(--cream);
+    font: 17px/1.5 "Segoe UI", system-ui, sans-serif;
+  }
+  .page { max-width: 1000px; margin: 0 auto; padding: 24px 20px 60px; }
+  h1, h2, h3, .tooth, .big { font-family: "Segoe UI Semibold", "Segoe UI", system-ui, sans-serif; font-weight: 600; }
+
+  /* header: Momo on fur */
+  header {
+    background: var(--fur); color: var(--ink); border: 5px solid var(--ink);
+    border-radius: 46px; padding: 26px 30px 0; text-align: center; position: relative; overflow: hidden;
+  }
+  header img { width: 300px; max-width: 70%; display: block; margin: 0 auto -6px; }
+  header h1 { margin: 6px 0 2px; font-size: 40px; }
+  header p { margin: 0 0 18px; font-size: 20px; }
+
+  /* teeth = the menu */
+  nav {
+    display: flex; justify-content: center; gap: 4px; background: var(--throat);
+    margin: 0 -30px; padding: 0 30px 14px; border-top: 5px solid var(--ink);
+  }
+  .tooth {
+    flex: 1; max-width: 120px; background: var(--tooth); color: var(--ink); text-decoration: none;
+    border: 3px solid var(--ink); border-top: 0; border-radius: 0 0 26px 26px;
+    padding: 12px 4px 10px; font-size: 14px; display: flex; flex-direction: column; align-items: center; gap: 2px;
+    transition: transform .15s, background .15s;
+  }
+  .tooth span { font-size: 22px; line-height: 1; }
+  .tooth:hover, .tooth.on { background: var(--honey); transform: translateY(5px); }
+
+  /* sections = inside the mouth */
+  section {
+    background: var(--throat); border: 5px solid var(--ink); border-radius: 40px;
+    padding: 28px 32px 32px; margin-top: 28px; scroll-margin-top: 16px;
+  }
+  section h2 { color: var(--honey); font-size: 28px; margin: 0 0 4px; border-bottom: 2px solid rgba(255,212,81,.35); padding-bottom: 6px; }
+  section h3 { color: var(--honey); font-size: 20px; margin: 26px 0 6px; }
+  .lead { font-size: 19px; margin: 8px 0 18px; }
+  .muted { opacity: .75; font-size: 15px; }
+  svg { display: block; width: 100%; height: auto; }
+  svg text { font-family: "Segoe UI", system-ui, sans-serif; }
+  .b { font-family: "Segoe UI Semibold", "Segoe UI", sans-serif; font-weight: 600; }
+
+  /* Momo's speech bubble */
+  .bubble {
+    background: var(--cream); color: var(--ink); border: 4px solid var(--ink); border-radius: 22px;
+    padding: 14px 20px; position: relative; margin: 18px 0;
+  }
+  .bubble strong { background: var(--honey); border: 3px solid var(--ink); border-radius: 999px; padding: 0 10px; }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 14px; margin-top: 14px; }
+  .card {
+    background: var(--cream); color: var(--ink); border: 4px solid var(--ink); border-radius: 22px; padding: 14px 16px;
+  }
+  .card .ico { font-size: 30px; }
+  .card h4 { margin: 4px 0 2px; font-size: 17px; font-family: "Segoe UI Semibold", "Segoe UI", sans-serif; }
+  .card p { margin: 0; font-size: 14px; }
+  .card.honey { background: var(--honey); }
+  .card.fur { background: var(--fur); }
+  .card.lilac { background: var(--lilac); }
+  .card.pink { background: var(--pink); }
+
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  @media (max-width: 760px) { .two { grid-template-columns: 1fr; } nav { flex-wrap: wrap; } }
+
+  .steps { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
+  .step {
+    flex: 1; min-width: 150px; background: var(--tooth); color: var(--ink); border: 3px solid var(--ink);
+    border-radius: 20px; padding: 12px; text-align: center; position: relative;
+  }
+  .step .n {
+    position: absolute; top: -14px; left: 50%; transform: translateX(-50%); background: var(--honey);
+    border: 3px solid var(--ink); border-radius: 999px; width: 30px; height: 30px; line-height: 24px; font-weight: 700;
+  }
+  .step .ico { font-size: 32px; margin-top: 6px; }
+  .step b { display: block; }
+  .step small { display: block; opacity: .8; }
+
+  .flowcard { text-align: center; }
+  .flowcard h4 { font-size: 22px; margin-bottom: 8px; }
+  .flowcard .big { font-size: 40px; line-height: 1.1; margin-top: 6px; }
+  .flowcard p { font-size: 16px; }
+  .flowcard .down { font-size: 26px; opacity: .6; }
+  .part { border-top: 2px dashed rgba(255,212,81,.45); margin-top: 30px; padding-top: 4px; }
+  .mini { color: var(--honey); font-size: 17px; margin: 22px 0 6px; font-family: "Segoe UI Semibold", "Segoe UI", sans-serif; }
+  footer { text-align: center; margin-top: 30px; opacity: .7; font-size: 14px; }
+  footer a { color: var(--honey); }
+  .shot { width: 100%; border-radius: 26px; border: 5px solid var(--ink); background: var(--night); margin-top: 8px; }
+  .shot.demo { display: block; width: auto; max-width: 100%; height: 560px; margin: 8px auto 0; }
+
+  /* small animations */
+  @keyframes flow { to { stroke-dashoffset: -24; } }
+  .flow { stroke-dasharray: 8 4; animation: flow .8s linear infinite; }
+  @keyframes bob { 50% { transform: translateY(-4px); } }
+  .bob { animation: bob 1.6s ease-in-out infinite; transform-box: fill-box; }
+</style>
+</head>
+<body>
+<div class="page">
+
+<header>
+  <img src="logo.svg" alt="Momo, the It's a miiiii! mascot">
+  <h1>It's a miiiii!</h1>
+  <p>A virtual microphone for Windows that <b>opens only for your voice</b>.</p>
+  <nav>
+    <a class="tooth" href="#quoi"><span>🎤</span>What is it</a>
+    <a class="tooth" href="#trajet"><span>〰️</span>How</a>
+    <a class="tooth" href="#voix"><span>🧬</span>Voices</a>
+    <a class="tooth" href="#prive"><span>🔒</span>Privacy</a>
+  </nav>
+</header>
+
+<!-- ============================================================ -->
+<section id="quoi">
+  <h2>What is it?</h2>
+  <p class="lead">Your mic hears everything. The app removes your speakers' echo, and keeps the mic shut until <b>you</b> speak.</p>
+
+  <svg viewBox="0 0 940 330" role="img" aria-label="Four sounds go into the mic; the app opens for your voice and sends it to Discord, Teams, OBS">
+    <defs>
+      <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#FFF1DC"/></marker>
+      <marker id="arrH" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#FFD451"/></marker>
+    </defs>
+    <!-- sources -->
+    <g font-size="15" fill="#FFF1DC">
+      <g><rect x="10" y="14" width="190" height="60" rx="30" fill="#FFD451" stroke="#2B1426" stroke-width="4"/>
+        <text x="40" y="53" font-size="28">🗣️</text><text x="80" y="50" fill="#2B1426" class="b">Your voice</text></g>
+      <g><rect x="10" y="92" width="190" height="60" rx="30" fill="#FFF6E6" stroke="#2B1426" stroke-width="4"/>
+        <text x="40" y="131" font-size="28">🔊</text><text x="80" y="128" fill="#2B1426">Your speakers</text></g>
+      <g><rect x="10" y="170" width="190" height="60" rx="30" fill="#FFF6E6" stroke="#2B1426" stroke-width="4"/>
+        <text x="40" y="209" font-size="28">🌀</text><text x="80" y="206" fill="#2B1426">Keyboard, fan…</text></g>
+      <g><rect x="10" y="248" width="190" height="60" rx="30" fill="#FFF6E6" stroke="#2B1426" stroke-width="4"/>
+        <text x="40" y="287" font-size="28">👥</text><text x="80" y="284" fill="#2B1426">Other people</text></g>
+    </g>
+    <g stroke="#FFF1DC" stroke-width="3" fill="none" opacity=".8">
+      <path class="flow" d="M200 44C240 44 240 160 268 160"/>
+      <path class="flow" d="M200 122C240 122 240 160 268 160"/>
+      <path class="flow" d="M200 200C240 200 240 160 268 160"/>
+      <path class="flow" d="M200 278C240 278 240 160 268 160"/>
+    </g>
+    <!-- mic -->
+    <g class="bob">
+      <circle cx="300" cy="140" r="30" fill="#C9BFEA" stroke="#2B1426" stroke-width="4"/>
+      <rect x="280" y="166" width="40" height="11" fill="#FFD451" stroke="#2B1426" stroke-width="3"/>
+      <path d="M286 177H314L310 214H290Z" fill="#5B4B9A" stroke="#2B1426" stroke-width="4"/>
+    </g>
+    <text x="300" y="244" text-anchor="middle" font-size="14" fill="#FFF1DC">your real mic</text>
+    <path d="M335 160H385" stroke="#FFF1DC" stroke-width="4" marker-end="url(#arr)" class="flow"/>
+    <!-- the app -->
+    <rect x="392" y="92" width="190" height="136" rx="34" fill="#FFB98A" stroke="#2B1426" stroke-width="5"/>
+    <circle cx="447" cy="130" r="15" fill="#fff" stroke="#2B1426" stroke-width="3"/><circle cx="449" cy="132" r="8" fill="#2B1426"/>
+    <circle cx="527" cy="130" r="15" fill="#fff" stroke="#2B1426" stroke-width="3"/><circle cx="529" cy="132" r="8" fill="#2B1426"/>
+    <path d="M422 162Q487 180 552 162" stroke="#2B1426" stroke-width="5" fill="none"/>
+    <g fill="#FFF6E6" stroke="#2B1426" stroke-width="2.5">
+      <rect x="440" y="165" width="18" height="16" rx="5"/><rect x="460" y="168" width="18" height="16" rx="5"/>
+      <rect x="480" y="168" width="18" height="16" rx="5"/><rect x="500" y="165" width="18" height="16" rx="5"/>
+    </g>
+    <text x="487" y="214" text-anchor="middle" fill="#2B1426" class="b" font-size="16">It's a miiiii!</text>
+    <!-- cable -->
+    <path d="M582 160H682" stroke="#FFD451" stroke-width="6" marker-end="url(#arrH)" class="flow"/>
+    <text x="632" y="138" text-anchor="middle" font-size="13" fill="#FFD451" class="b">VB-CABLE</text>
+    <text x="632" y="190" text-anchor="middle" font-size="13" fill="#FFF1DC">when you speak</text>
+    <!-- apps -->
+    <g font-size="16">
+      <rect x="690" y="40" width="240" height="240" rx="34" fill="#FFF1DC" stroke="#2B1426" stroke-width="4"/>
+      <text x="810" y="76" text-anchor="middle" fill="#2B1426" class="b">Mic “CABLE Output”</text>
+      <text x="720" y="122" font-size="26">💬</text><text x="760" y="118" fill="#2B1426">Discord, Teams</text>
+      <text x="720" y="172" font-size="26">🎥</text><text x="760" y="168" fill="#2B1426">OBS, streaming</text>
+      <text x="720" y="222" font-size="26">🎮</text><text x="760" y="218" fill="#2B1426">Games</text>
+      <text x="810" y="262" text-anchor="middle" fill="#5A1638" font-size="13">to them, it's just another mic</text>
+    </g>
+  </svg>
+
+  <div class="bubble">In your apps, pick the <strong>CABLE Output</strong> microphone. Everything else is set up in Momo.</div>
+
+</section>
+
+<!-- ============================================================ -->
+<section id="trajet">
+  <h2>How it works</h2>
+  <p class="lead">Four filters clean your mic, one after the other, in real time.</p>
+  <svg viewBox="0 0 940 560" aria-label="Four filters: echo removal, room noise, voice filter, voice recognition">
+    <defs>
+      <marker id="arrI" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#FFF1DC"/></marker>
+    </defs>
+    <g id="chain"></g>
+  </svg>
+  <p class="muted">Yellow = your voice, pink = your speakers, lilac = noise, white = someone else.</p>
+</section>
+
+<!-- ============================================================ -->
+<section id="voix">
+  <h2>One voice, two voices, or more</h2>
+  <p class="lead">The app recognizes voices the way a phone recognizes faces: you introduce yourself once, then it checks every time.</p>
+
+  <svg viewBox="0 0 940 470" aria-label="Once: your reading goes through the AI and your voiceprint is saved. Then, all the time: what the mic hears goes through the same AI, and its voiceprint is compared with yours.">
+    <g id="print"></g>
+  </svg>
+  <p class="muted">The AI comes already trained on thousands of voices. It learns nothing about you here: it just turns any voice into a voiceprint, and your voiceprint is saved next to it. Up to 8 people can each save their own.</p>
+
+  <h3>A map of voices</h3>
+  <p>Each recorded voice gets its own spot. When someone talks, the app checks whose spot it lands in.</p>
+  <svg viewBox="0 0 940 360" aria-label="Map: Julien and Marie each have a zone and go through, Tom has a zone and is cut, unknown voices are scattered">
+    <g id="map"></g>
+  </svg>
+
+  <div class="grid">
+    <div class="card honey"><div class="ico">🎙️</div><h4>Just you</h4><p>The TV, your roommate, the kids: cut.</p></div>
+    <div class="card fur"><div class="ico">🎮</div><h4>A duo</h4><p>You and your co-streamer on the same mic, nobody else.</p></div>
+    <div class="card pink"><div class="ico">👨‍👩‍👧</div><h4>Up to 8 people</h4><p>Each one with a name and a switch.</p></div>
+    <div class="card lilac"><div class="ico">🔀</div><h4>One click</h4><p>Let a voice through or cut it, anytime.</p></div>
+  </div>
+
+  <h3>What it changes</h3>
+  <p>When other people talk, how much of it ends up in your calls?</p>
+  <svg viewBox="0 0 940 300" aria-label="Other people heard: 81% without recognition, 11% with recognition">
+    <g id="dots1"></g>
+  </svg>
+  <p class="muted">Your own voice is kept 97% of the time in every case. Measured on a recorded test conversation, with the app's default settings.</p>
+
+  <div class="part">
+  <h3>Optional: train the AI on your voice</h3>
+  <p>Recognition already works after the 2-minute recording. One click on <i>Improve recognition</i> makes it <b>faster</b>: the AI practices on that same recording (nothing new to read), about 15 minutes on your own PC.</p>
+
+  <div class="steps">
+    <div class="step"><div class="n">1</div><div class="ico">📦</div><b>Tools</b><small>downloaded once</small></div>
+    <div class="step"><div class="n">2</div><div class="ico">👥</div><b>Sample voices</b><small>strangers to compare with</small></div>
+    <div class="step"><div class="n">3</div><div class="ico">🏋️</div><b>Practice</b><small>~15 min, offline</small></div>
+    <div class="step" style="background:var(--honey)"><div class="n">4</div><div class="ico">🎯</div><b>Your own AI</b><small>one per voice</small></div>
+  </div>
+
+  <p style="margin-top:22px">How it practices: thousands of tiny clips, half of them you, half strangers. Each time it guesses wrong, it adjusts itself a little.</p>
+  <svg viewBox="0 0 940 300" aria-label="Clips of your voice and strangers go through the AI, which answers you or not you, and corrects itself when wrong">
+    <g id="train1"></g>
+  </svg>
+
+  <h4 class="mini">Before and after</h4>
+  <div class="two">
+    <div class="card lilac flowcard">
+      <h4>Before</h4>
+      <div class="big">🤖</div><p>the AI as shipped, the same for everyone</p>
+      <div class="down">↓</div>
+      <div class="big">🔍</div><p>compares the sound with your voiceprint</p>
+      <div class="down">↓</div>
+      <div class="big">⏱️</div><p>a stranger is heard for about <b>a third of a second</b> before being cut</p>
+    </div>
+    <div class="card honey flowcard">
+      <h4>After</h4>
+      <div class="big">🤖✨</div><p>an AI adjusted to <b>your</b> voice</p>
+      <div class="down">↓</div>
+      <div class="big">🧬</div><p>your voiceprint is built into it</p>
+      <div class="down">↓</div>
+      <div class="big">⚡</div><p>about <b>a tenth of a second</b></p>
+    </div>
+  </div>
+  <p class="muted">Each recorded voice can get its own trained AI. A check mark next to the name shows it's done.</p>
+
+  <h4 class="mini">The result</h4>
+  <svg viewBox="0 0 940 300" aria-label="Other people heard: 11% before training, 5% after">
+    <g id="dots2"></g>
+  </svg>
+  <p class="muted">Same test conversation. Your own voice: still kept 97% of the time.</p>
+  </div>
+
+  <h3>See it live</h3>
+  <p>Two recorded voices, Julien and Marie. The dot next to a name lights up when the app recognizes that person.</p>
+  <video class="shot demo" src="demo.mp4" poster="demo-poster.jpg" autoplay muted loop playsinline controls></video>
+</section>
+
+
+<!-- ============================================================ -->
+<section id="prive">
+  <h2>Privacy</h2>
+  <p class="lead">Everything happens on your computer. Your voice never goes anywhere.</p>
+  <svg viewBox="0 0 940 230" aria-label="Your voice stays on the PC. Only tools are downloaded, once.">
+    <rect x="40" y="20" width="520" height="190" rx="34" fill="#FFF1DC" stroke="#2B1426" stroke-width="5"/>
+    <text x="300" y="56" text-anchor="middle" fill="#2B1426" class="b" font-size="19">💻 Your PC</text>
+    <g font-size="15" fill="#2B1426">
+      <text x="80" y="100" font-size="26">🗣️</text><text x="120" y="96">your voice, your voiceprint</text>
+      <text x="80" y="140" font-size="26">🏋️</text><text x="120" y="136">the AI training</text>
+      <text x="80" y="180" font-size="26">⚙️</text><text x="120" y="176">all the settings</text>
+    </g>
+    <text x="460" y="150" text-anchor="middle" font-size="64">🔒</text>
+    <path d="M760 110H580" stroke="#FFD451" stroke-width="5" class="flow" marker-end="url(#arrH)"/>
+    <text x="670" y="94" text-anchor="middle" fill="#FFD451" font-size="14">just once</text>
+    <text x="670" y="136" text-anchor="middle" fill="#FFF1DC" font-size="13">tools, sample voices</text>
+    <rect x="770" y="60" width="150" height="100" rx="26" fill="#C9BFEA" stroke="#2B1426" stroke-width="4"/>
+    <text x="845" y="102" text-anchor="middle" fill="#2B1426" class="b">GitHub</text>
+    <text x="845" y="126" text-anchor="middle" fill="#2B1426">PyPI</text>
+    <path d="M580 186H760" stroke="#FF8FA0" stroke-width="4" stroke-dasharray="6 6"/>
+    <text x="670" y="208" text-anchor="middle" fill="#FF8FA0" font-size="14">✕ nothing is sent</text>
+  </svg>
+</section>
+
+<footer>
+  It's a miiiii! · MIT license · <a href="https://github.com/SoutadeJulien/itsamiiiii">github.com/SoutadeJulien/itsamiiiii</a>
+</footer>
+</div>
+
+<script>
+const NS = 'http://www.w3.org/2000/svg';
+const C = { ink:'#2B1426', night:'#3F3270', cream:'#FFF1DC', honey:'#FFD451', throat:'#5A1638', fur:'#FFB98A',
+            pink:'#FF8FA0', tooth:'#FFF6E6', lilac:'#C9BFEA', mic:'#5B4B9A', tongue:'#FF7B93' };
+function el(parent, tag, attrs = {}, text) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (text !== undefined) e.textContent = text;
+  parent.appendChild(e);
+  return e;
+}
+const $ = id => document.getElementById(id);
+// reproducible randomness
+let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+
+/* ---------- processing chain with waveforms ---------- */
+(() => {
+  const g = $('chain');
+  // demo signal: 4 components over time t (0..1)
+  const N = 260;
+  const voice = t => (t > .08 && t < .36 || t > .52 && t < .8 ? 1 : 0) * Math.sin(t * 380) * (0.7 + 0.3 * Math.sin(t * 40));
+  const echo  = t => Math.sin(t * 610 + 1) * 0.35 * (0.6 + 0.4 * Math.sin(t * 9));
+  const noise = () => (rnd() - .5) * 0.35;
+  const other = t => (t > .86 && t < .99 ? 1 : 0) * Math.sin(t * 470) * 0.8;
+  const noiseTab = Array.from({ length: N + 1 }, noise);
+  const rows = [
+    { name: 'Raw mic', sub: 'everything it hears', ico: '🎤', mix: [1, 1, 1, 1], color: C.tooth },
+    { name: 'Echo removal', sub: 'removes what your speakers play', ico: '🔊', mix: [1, .06, 1, 1], color: C.fur },
+    { name: 'Room noise', sub: 'removes the steady hum (fan…)', ico: '🌀', mix: [1, .06, .25, 1], color: C.fur },
+    { name: 'Voice filter', sub: 'is someone talking?', ico: '👂', mix: [1, .0, .0, 1], gate: true, color: C.fur },
+    { name: 'Voice recognition', sub: 'who is talking?', ico: '🧬', mix: [1, 0, 0, .12], gate: true, color: C.honey },
+  ];
+  const parts = [voice, echo, t => noiseTab[Math.round(t * N)], other];
+  const cols = [C.honey, C.pink, C.lilac, C.cream];
+  rows.forEach((r, i) => {
+    const y = 10 + i * 108;
+    el(g, 'rect', { x: 10, y, width: 300, height: 84, rx: 26, fill: r.color, stroke: C.ink, 'stroke-width': 4 });
+    el(g, 'text', { x: 34, y: y + 52, 'font-size': 28 }, r.ico);
+    el(g, 'text', { x: 78, y: y + 38, 'font-size': 17, fill: C.ink, class: 'b' }, r.name);
+    el(g, 'text', { x: 78, y: y + 60, 'font-size': 12.5, fill: C.ink }, r.sub);
+    if (i < rows.length - 1) el(g, 'path', { d: `M160 ${y + 86}V${y + 104}`, stroke: C.cream, 'stroke-width': 3, 'marker-end': 'url(#arrI)' });
+    // waveform
+    el(g, 'rect', { x: 340, y, width: 590, height: 84, rx: 20, fill: 'rgba(43,20,38,.45)' });
+    el(g, 'line', { x1: 352, y1: y + 42, x2: 918, y2: y + 42, stroke: 'rgba(255,241,220,.15)' });
+    parts.forEach((f, k) => {
+      if (r.mix[k] < 0.01) return;
+      const pts = [];
+      for (let s = 0; s <= N; s++) {
+        const t = s / N;
+        pts.push(`${352 + t * 566},${y + 42 - f(t) * r.mix[k] * 32}`);
+      }
+      el(g, 'polyline', { points: pts.join(' '), fill: 'none', stroke: cols[k], 'stroke-width': k === 0 ? 2.2 : 1.6, opacity: k === 0 ? 1 : .85 });
+    });
+  });
+  // output
+  el(g, 'text', { x: 160, y: 556, 'text-anchor': 'middle', 'font-size': 14, fill: C.honey, class: 'b' }, '↓ to your apps');
+})();
+
+/* ---------- voiceprint: once, then all the time ---------- */
+(() => {
+  const g = $('print');
+  const pill = (x, y, txt, col) => {
+    el(g, 'rect', { x, y, width: 34, height: 34, rx: 17, fill: col, stroke: C.ink, 'stroke-width': 3 });
+    el(g, 'text', { x: x + 17, y: y + 24, 'text-anchor': 'middle', 'font-size': 17, fill: C.ink, class: 'b' }, txt);
+  };
+  const box = (x, y, w, h, col, ico, t, sub) => {
+    el(g, 'rect', { x, y, width: w, height: h, rx: 24, fill: col, stroke: C.ink, 'stroke-width': 4 });
+    el(g, 'text', { x: x + w / 2, y: y + 40, 'text-anchor': 'middle', 'font-size': 28 }, ico);
+    el(g, 'text', { x: x + w / 2, y: y + 70, 'text-anchor': 'middle', 'font-size': 15, fill: C.ink, class: 'b' }, t);
+    if (sub) el(g, 'text', { x: x + w / 2, y: y + 89, 'text-anchor': 'middle', 'font-size': 12, fill: C.ink }, sub);
+  };
+  const arrow = (x1, y, x2) => el(g, 'path', { d: `M${x1} ${y}H${x2}`, stroke: C.cream, 'stroke-width': 4, 'marker-end': 'url(#arrI)' });
+  const barcode = (x, y, col, seedv) => {
+    let sd = seedv; const r = () => (sd = (sd * 16807) % 2147483647) / 2147483647;
+    for (let i = 0; i < 22; i++) {
+      const h = 14 + r() * 46;
+      el(g, 'rect', { x: x + i * 5, y: y - h / 2, width: 3.2, height: h, rx: 1.5, fill: col });
+    }
+  };
+  // row 1: once
+  el(g, 'rect', { x: 0, y: 0, width: 940, height: 190, rx: 26, fill: 'rgba(43,20,38,.40)' });
+  pill(18, 16, '1', C.honey);
+  el(g, 'text', { x: 62, y: 39, 'font-size': 17, fill: C.honey, class: 'b' }, 'Once: introduce yourself');
+  box(30, 66, 170, 104, C.tooth, '📖', 'You read a text', 'about 2 minutes');
+  arrow(204, 118, 250);
+  box(258, 66, 150, 104, C.fur, '🤖', 'AI', 'already trained');
+  arrow(412, 118, 458);
+  barcode(470, 118, C.honey, 11);
+  el(g, 'text', { x: 525, y: 172, 'text-anchor': 'middle', 'font-size': 13, fill: C.cream }, 'your voiceprint');
+  arrow(590, 118, 636);
+  box(644, 66, 270, 104, C.honey, '📁', 'Saved on your PC', 'your voiceprint, kept for later');
+  // row 2: all the time
+  el(g, 'rect', { x: 0, y: 210, width: 940, height: 260, rx: 26, fill: 'rgba(43,20,38,.40)' });
+  pill(18, 226, '2', C.honey);
+  el(g, 'text', { x: 62, y: 249, 'font-size': 17, fill: C.honey, class: 'b' }, 'Then, all the time (several times a second)');
+  box(30, 276, 170, 104, C.tooth, '🎤', 'The mic hears', 'someone talking');
+  arrow(204, 328, 250);
+  box(258, 276, 150, 104, C.fur, '🤖', 'Same AI', 'same job');
+  arrow(412, 328, 458);
+  barcode(470, 328, C.cream, 29);
+  el(g, 'text', { x: 525, y: 382, 'text-anchor': 'middle', 'font-size': 13, fill: C.cream }, 'its voiceprint');
+  arrow(590, 328, 636);
+  // compare
+  el(g, 'rect', { x: 644, y: 276, width: 120, height: 104, rx: 24, fill: C.tooth, stroke: C.ink, 'stroke-width': 4 });
+  el(g, 'text', { x: 704, y: 318, 'text-anchor': 'middle', 'font-size': 28 }, '⚖️');
+  el(g, 'text', { x: 704, y: 348, 'text-anchor': 'middle', 'font-size': 15, fill: C.ink, class: 'b' }, 'Compare');
+  el(g, 'text', { x: 704, y: 366, 'text-anchor': 'middle', 'font-size': 12, fill: C.ink }, 'with the saved one');
+  el(g, 'path', { d: 'M779 170V230C779 250 730 250 718 268', fill: 'none', stroke: C.honey, 'stroke-width': 3, 'stroke-dasharray': '7 5', 'marker-end': 'url(#arrI)' });
+  // verdicts
+  el(g, 'path', { d: 'M768 310L800 296', stroke: C.cream, 'stroke-width': 3.5, 'marker-end': 'url(#arrI)' });
+  el(g, 'path', { d: 'M768 346L800 360', stroke: C.cream, 'stroke-width': 3.5, 'marker-end': 'url(#arrI)' });
+  el(g, 'rect', { x: 806, y: 268, width: 124, height: 50, rx: 25, fill: C.honey, stroke: C.ink, 'stroke-width': 3 });
+  el(g, 'text', { x: 868, y: 292, 'text-anchor': 'middle', 'font-size': 14, fill: C.ink, class: 'b' }, '✔ alike');
+  el(g, 'text', { x: 868, y: 309, 'text-anchor': 'middle', 'font-size': 12, fill: C.ink }, 'it\'s you: passes');
+  el(g, 'rect', { x: 806, y: 338, width: 124, height: 50, rx: 25, fill: C.lilac, stroke: C.ink, 'stroke-width': 3 });
+  el(g, 'text', { x: 868, y: 362, 'text-anchor': 'middle', 'font-size': 14, fill: C.ink, class: 'b' }, '✕ different');
+  el(g, 'text', { x: 868, y: 379, 'text-anchor': 'middle', 'font-size': 12, fill: C.ink }, 'someone else: cut');
+  el(g, 'text', { x: 470, y: 444, 'text-anchor': 'middle', 'font-size': 14, fill: C.cream, opacity: .85 }, 'Like a phone unlocking with your face: it looks at you every time, and compares with what it saved.');
+})();
+
+/* ---------- voice map ---------- */
+(() => {
+  const g = $('map');
+  el(g, 'rect', { x: 10, y: 10, width: 920, height: 340, rx: 30, fill: 'rgba(43,20,38,.45)' });
+  // unknown voices, scattered
+  for (let i = 0; i < 70; i++) {
+    const x = 40 + rnd() * 860, y = 40 + rnd() * 280;
+    if (Math.hypot(x - 230, y - 170) < 105 || Math.hypot(x - 520, y - 130) < 95 || Math.hypot(x - 760, y - 240) < 90) continue;
+    el(g, 'circle', { cx: x, cy: y, r: 5, fill: C.cream, opacity: .35 });
+  }
+  const zone = (cx, cy, r, col, name, ok) => {
+    el(g, 'circle', { cx, cy, r, fill: col, opacity: .18 });
+    el(g, 'circle', { cx, cy, r, fill: 'none', stroke: col, 'stroke-width': 3, 'stroke-dasharray': '8 6' });
+    for (let i = 0; i < 22; i++) {
+      const a = rnd() * 6.283, d = Math.sqrt(rnd()) * r * .7;
+      el(g, 'circle', { cx: cx + Math.cos(a) * d, cy: cy + Math.sin(a) * d, r: 6, fill: col, stroke: C.ink, 'stroke-width': 1.5 });
+    }
+    el(g, 'rect', { x: cx - 100, y: cy + r - 6, width: 200, height: 36, rx: 18, fill: ok ? C.honey : C.tooth, stroke: C.ink, 'stroke-width': 3 });
+    el(g, 'text', { x: cx, y: cy + r + 18, 'text-anchor': 'middle', 'font-size': 15, fill: C.ink, class: 'b' }, `${name} ${ok ? '✔ goes through' : '✕ cut'}`);
+  };
+  zone(230, 150, 80, C.honey, 'Julien', true);
+  zone(520, 115, 70, C.pink, 'Marie', true);
+  zone(760, 215, 70, C.lilac, 'Tom', false);
+  el(g, 'text', { x: 90, y: 330, 'font-size': 13, fill: C.cream, opacity: .7 }, '○ unknown voices');
+  // a new sound arriving
+  el(g, 'path', { d: 'M360 312C320 300 290 250 262 190', fill: 'none', stroke: C.cream, 'stroke-width': 3, 'stroke-dasharray': '6 5', 'marker-end': 'url(#arrI)' });
+  el(g, 'text', { x: 368, y: 322, 'font-size': 26 }, '🗣️');
+  el(g, 'text', { x: 404, y: 318, 'font-size': 14, fill: C.cream }, 'someone talks → Julien\'s spot');
+})();
+
+/* ---------- bars ---------- */
+function bars(id, title, items) {
+  const g = $(id);
+  el(g, 'text', { x: 220, y: 26, 'text-anchor': 'middle', 'font-size': 16, fill: C.honey, class: 'b' }, title);
+  items.forEach(([label, pct, col], i) => {
+    const y = 60 + i * 90, w = pct / 100 * 300;
+    el(g, 'text', { x: 20, y: y - 6, 'font-size': 14, fill: C.cream }, label);
+    el(g, 'rect', { x: 20, y, width: 300, height: 42, rx: 21, fill: 'rgba(43,20,38,.5)' });
+    el(g, 'rect', { x: 20, y, width: Math.max(w, 42), height: 42, rx: 21, fill: col, stroke: C.ink, 'stroke-width': 3 });
+    el(g, 'text', { x: 340, y: y + 30, 'font-size': 24, fill: C.cream, class: 'b' }, pct + '%');
+  });
+}
+/* ---------- 100-dot grids ---------- */
+function dots(id, items) {
+  const g = $(id);
+  items.forEach(([label, n, col], k) => {
+    const x0 = 40 + k * 470, w = 400;
+    el(g, 'text', { x: x0 + w / 2, y: 26, 'text-anchor': 'middle', 'font-size': 16, fill: C.honey, class: 'b' }, label);
+    for (let i = 0; i < 100; i++) {
+      const cx = x0 + 20 + (i % 20) * 19, cy = 60 + Math.floor(i / 20) * 34;
+      const on = i < n;
+      el(g, 'circle', { cx, cy, r: 7.5, fill: on ? col : 'rgba(255,241,220,.12)', stroke: on ? C.ink : 'none', 'stroke-width': 1.5 });
+    }
+    el(g, 'text', { x: x0 + w / 2, y: 262, 'text-anchor': 'middle', 'font-size': 34, fill: C.cream, class: 'b' }, n + '%');
+    el(g, 'text', { x: x0 + w / 2, y: 288, 'text-anchor': 'middle', 'font-size': 13, fill: C.cream, opacity: .75 }, 'of what other people say gets through');
+  });
+}
+dots('dots1', [['Without recognition', 81, C.lilac], ['With recognition', 11, C.pink]]);
+dots('dots2', [['Before training', 11, C.pink], ['After training', 5, C.honey]]);
+
+/* ---------- detector training ---------- */
+(() => {
+  const g = $('train1');
+  // stack of clips
+  const clip = (x, y, col, ico) => {
+    el(g, 'rect', { x, y, width: 120, height: 40, rx: 14, fill: col, stroke: C.ink, 'stroke-width': 3 });
+    el(g, 'text', { x: x + 10, y: y + 28, 'font-size': 18 }, ico);
+    const pts = []; for (let i = 0; i < 70; i++) pts.push(`${x + 38 + i},${y + 20 + Math.sin(i / 2.5 + y) * 10 * Math.sin(i / 70 * Math.PI)}`);
+    el(g, 'polyline', { points: pts.join(' '), fill: 'none', stroke: C.ink, 'stroke-width': 1.8 });
+  };
+  el(g, 'text', { x: 90, y: 24, 'text-anchor': 'middle', 'font-size': 14, fill: C.honey, class: 'b' }, 'a batch of 64 clips');
+  for (let i = 0; i < 5; i++) clip(30, 40 + i * 50, i % 2 ? C.lilac : C.honey, i % 2 ? '👥' : '🗣️');
+  el(g, 'text', { x: 90, y: 296, 'text-anchor': 'middle', 'font-size': 12, fill: C.cream, opacity: .7 }, '… half you, half others');
+  el(g, 'path', { d: 'M165 150H215', stroke: C.cream, 'stroke-width': 4, 'marker-end': 'url(#arrI)' });
+  // augmentation
+  el(g, 'rect', { x: 225, y: 95, width: 150, height: 110, rx: 26, fill: C.tooth, stroke: C.ink, 'stroke-width': 4 });
+  el(g, 'text', { x: 300, y: 140, 'text-anchor': 'middle', 'font-size': 26 }, '🎚️🏛️🐕');
+  el(g, 'text', { x: 300, y: 176, 'text-anchor': 'middle', 'font-size': 14, fill: C.ink, class: 'b' }, 'mixed up');
+  el(g, 'path', { d: 'M380 150H425', stroke: C.cream, 'stroke-width': 4, 'marker-end': 'url(#arrI)' });
+  // model
+  el(g, 'rect', { x: 435, y: 80, width: 170, height: 140, rx: 30, fill: C.fur, stroke: C.ink, 'stroke-width': 4 });
+  el(g, 'text', { x: 520, y: 128, 'text-anchor': 'middle', 'font-size': 20, fill: C.ink, class: 'b' }, 'AI');
+  el(g, 'text', { x: 520, y: 152, 'text-anchor': 'middle', 'font-size': 12.5, fill: C.ink }, '+ your voiceprint');
+  el(g, 'text', { x: 520, y: 172, 'text-anchor': 'middle', 'font-size': 12.5, fill: C.ink }, 'adjusts itself');
+  el(g, 'text', { x: 520, y: 192, 'text-anchor': 'middle', 'font-size': 12.5, fill: C.ink }, 'a little each time');
+  el(g, 'path', { d: 'M610 150H655', stroke: C.cream, 'stroke-width': 4, 'marker-end': 'url(#arrI)' });
+  // answer
+  el(g, 'rect', { x: 665, y: 70, width: 120, height: 56, rx: 28, fill: C.honey, stroke: C.ink, 'stroke-width': 4 });
+  el(g, 'text', { x: 725, y: 105, 'text-anchor': 'middle', 'font-size': 17, fill: C.ink, class: 'b' }, '✔ you');
+  el(g, 'rect', { x: 665, y: 174, width: 120, height: 56, rx: 28, fill: C.lilac, stroke: C.ink, 'stroke-width': 4 });
+  el(g, 'text', { x: 725, y: 209, 'text-anchor': 'middle', 'font-size': 17, fill: C.ink, class: 'b' }, '✘ not you');
+  // correction loop
+  el(g, 'path', { d: 'M790 150C890 150 890 270 700 270C560 270 520 250 520 225', fill: 'none', stroke: C.pink, 'stroke-width': 3, 'stroke-dasharray': '7 5', 'marker-end': 'url(#arrI)' });
+  el(g, 'text', { x: 880, y: 140, 'text-anchor': 'middle', 'font-size': 13, fill: C.pink, class: 'b' }, 'wrong?');
+  el(g, 'text', { x: 750, y: 292, 'text-anchor': 'middle', 'font-size': 13, fill: C.pink }, 'adjusts itself a little, and starts again (600 times)');
+})();
+
+/* ---------- the tooth of the visible section turns yellow ---------- */
+const teeth = [...document.querySelectorAll('.tooth')];
+const spy = new IntersectionObserver(es => es.forEach(e => {
+  if (e.isIntersecting) teeth.forEach(t => t.classList.toggle('on', t.getAttribute('href') === '#' + e.target.id));
+}), { rootMargin: '-40% 0px -55% 0px' });
+document.querySelectorAll('section').forEach(s => spy.observe(s));
+</script>
+</body>
+</html>
