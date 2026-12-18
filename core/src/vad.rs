@@ -1,4 +1,4 @@
-//! Silero VAD v5 (MIT, snakers4/silero-vad) exécuté par tract, le même moteur ONNX que DeepFilterNet.
+//! Silero VAD v5 (MIT, snakers4/silero-vad) exécuté par tract.
 //! Entrée : 512 échantillons à 16 kHz (32 ms) précédés des 64 derniers du bloc précédent (contexte),
 //! plus l'état récurrent [2, 1, 128]. Sortie : probabilité qu'il y ait de la voix humaine.
 

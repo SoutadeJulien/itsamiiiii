@@ -1,10 +1,10 @@
 //! Outil en ligne de commande pour tester nc-core en natif.
 //!
-//!   nc-cli process <entrée.wav> <sortie.wav> [--mode raw|dfn|guard|full] [--voice empreinte.bin] [--lookahead N] [--csv stats.csv]
+//!   nc-cli process <entrée.wav> <sortie.wav> [--mode raw|guard] [--voice empreinte.bin] [--lookahead N] [--csv stats.csv]
 //!   nc-cli enroll <ta_voix.wav> <empreinte.bin>   (empreinte vocale : 512 f32 petit-boutistes)
 //!   nc-cli eval <voix_propre.wav> <bruit.wav> [--snr 0] [--lookahead N] [--out dossier]
 //!
-//! `eval` mélange une voix propre et un bruit au SNR demandé, passe le mélange dans chaque mode
+//! `eval` mélange une voix propre et un bruit au SNR demandé, passe le mélange dans chaque mode (raw, guard)
 //! et mesure, en alignant sur la latence :
 //!   - SI-SDR (dB) par rapport à la voix propre : plus c'est haut, mieux c'est ;
 //!   - résidu (dB) : niveau de sortie là où la voix propre est silencieuse (bruit qui passe encore) ;
@@ -12,7 +12,8 @@
 
 use std::time::Instant;
 
-use nc_core::{Param, Processor, SAMPLE_RATE};
+use nc_core::speaker::Voice;
+use nc_core::{Param, Processor, HOP, SAMPLE_RATE};
 
 fn read_mono(path: &str) -> Vec<f32> {
     let mut r = hound::WavReader::open(path).unwrap_or_else(|e| panic!("{path} : {e}"));
@@ -56,41 +57,54 @@ fn write_mono(path: &str, x: &[f32]) {
 
 struct Run {
     out: Vec<f32>,
-    stats: Vec<[f32; nc_core::STATS_LEN]>,
+    stats: Vec<nc_core::Stats>,
+    heard: Vec<u32>,
+    /// Trame la plus longue à calculer (ms).
+    worst_ms: f64,
     rtf: f64,
     latency: usize,
 }
 
 fn run(input: &[f32], mode: &str, lookahead: usize) -> Run {
     let mut p = Processor::new(lookahead).expect("création");
-    // réglages facultatifs : --atten <dB> --pf <beta> --threshold <p>
+    // réglage facultatif : --threshold <p>
     let args: Vec<String> = std::env::args().collect();
-    for (flag, param) in [("--atten", Param::AttenLimDb), ("--pf", Param::PostFilterBeta), ("--threshold", Param::GuardThreshold), ("--makeup", Param::Makeup)] {
-        if let Some(v) = arg(&args, flag) {
-            p.set_param(param, v.parse().expect(flag));
-        }
+    if let Some(v) = arg(&args, "--threshold") {
+        p.set_param(Param::GuardThreshold, v.parse().expect("--threshold"));
     }
-    let (dfn, guard) = match mode {
-        "raw" => (false, false),
-        "dfn" => (true, false),
-        "guard" => (false, true),
-        _ => (true, true),
+    let guard = match mode {
+        "raw" => false,
+        "guard" => true,
+        _ => panic!("--mode raw|guard"),
     };
-    p.set_param(Param::DfnEnabled, dfn as u8 as f32);
     p.set_param(Param::GuardEnabled, guard as u8 as f32);
-    if let Some(v) = arg(&args, "--voice") {
-        let print = nc_core::speaker::read_print(&std::fs::read(v).expect("empreinte")).expect("empreinte : 2048 octets attendus");
-        p.set_voice_print(Some(print)).expect("modèle d'empreinte");
-    }
-    if let Some(v) = arg(&args, "--toi") {
-        p.set_toi_model(&std::fs::read(v).expect("modèle toi")).expect("modèle toi");
-    }
-    {
-        if let Some(g) = p.speaker_gate() {
-            if let Some(t) = arg(&args, "--me") { g.params.me = t.parse().unwrap(); }
-            if let Some(t) = arg(&args, "--other") { g.params.other = t.parse().unwrap(); }
-            if let Some(t) = arg(&args, "--min-voiced") { g.params.min_voiced = t.parse().unwrap(); }
+    // --voice et --toi se répètent (une voix chacun, numérotées dans l'ordre) ; --cut 2 coupe la voix 2 ;
+    // --loose laisse passer les voix non enregistrées
+    let num = |f: &str, d: f32| arg(&args, f).map_or(d, |v| v.parse().expect(f));
+    let mut voices: Vec<Voice> = Vec::new();
+    for w in args.windows(2) {
+        let id = voices.len() as u32 + 1;
+        match w[0].as_str() {
+            "--voice" => {
+                let print = nc_core::speaker::read_print(&std::fs::read(&w[1]).expect("empreinte")).expect("empreinte : 2048 octets attendus");
+                voices.push(Voice::from_print(id, print, num("--me", 0.38), num("--other", 0.28)));
+            }
+            "--toi" => {
+                // juste après un --voice : même personne, empreinte et détecteur affiné
+                let (v, thr) = match voices.pop_if(|v| v.tuned.is_none()) {
+                    Some(v) => (v, None),
+                    None => (Voice { id, print: None, tuned: None, pass: true }, Some((num("--me", 2.0), num("--other", -4.65)))),
+                };
+                voices.push(v.with_tuned(&std::fs::read(&w[1]).expect("modèle toi"), thr).expect("modèle toi"));
+            }
+            _ => {}
         }
+    }
+    p.set_voices(voices, false).expect("voix");
+    let cut = args.windows(2).filter(|w| w[0] == "--cut").fold(0, |m, w| m | 1u64 << w[1].parse::<u32>().expect("--cut"));
+    p.set_voice_rules(cut, !args.iter().any(|a| a == "--loose"));
+    if let (Some(g), Some(t)) = (p.speaker_gate(), arg(&args, "--min-voiced")) {
+        g.set_min_voiced(t.parse().unwrap());
     }
     // --room pièce_vide.wav [--room-db 10]
     if let Some(v) = arg(&args, "--room") {
@@ -101,10 +115,10 @@ fn run(input: &[f32], mode: &str, lookahead: usize) -> Run {
             p.set_room_reduction_db(d.parse().unwrap());
         }
     }
-    let hop = p.hop_size();
+    let hop = HOP;
     let latency = (p.latency_ms() * SAMPLE_RATE as f32 / 1000.0).round() as usize;
     let mut out = Vec::with_capacity(input.len() + latency + hop);
-    let mut stats = Vec::new();
+    let (mut stats, mut heard, mut worst_ms) = (Vec::new(), Vec::new(), 0f64);
     // on ajoute du silence à la fin pour récupérer la queue retardée
     let mut padded = input.to_vec();
     padded.resize(input.len() + latency + hop, 0.0);
@@ -112,14 +126,17 @@ fn run(input: &[f32], mode: &str, lookahead: usize) -> Run {
     for chunk in padded.chunks(hop) {
         p.input[..chunk.len()].copy_from_slice(chunk);
         p.input[chunk.len()..].fill(0.0);
+        let t = Instant::now();
         p.process().expect("traitement");
+        worst_ms = worst_ms.max(t.elapsed().as_secs_f64() * 1000.0);
         out.extend_from_slice(&p.output);
         stats.push(p.stats);
+        heard.push(p.heard());
     }
     let rtf = t0.elapsed().as_secs_f64() / (padded.len() as f64 / SAMPLE_RATE as f64);
     // aligne sur l'entrée
     let out = out[latency.min(out.len())..][..input.len()].to_vec();
-    Run { out, stats, rtf, latency }
+    Run { out, stats, heard, worst_ms, rtf, latency }
 }
 
 fn si_sdr(est: &[f32], reference: &[f32]) -> f64 {
@@ -161,18 +178,18 @@ fn arg<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
-    let lookahead: usize = arg(&args, "--lookahead").map(|v| v.parse().unwrap()).unwrap_or(3);
+    let lookahead: usize = arg(&args, "--lookahead").map(|v| v.parse().unwrap()).unwrap_or(15);
     match args.get(1).map(|s| s.as_str()) {
         Some("process") => {
             let input = read_mono(&args[2]);
-            let mode = arg(&args, "--mode").unwrap_or("full");
+            let mode = arg(&args, "--mode").unwrap_or("guard");
             let r = run(&input, mode, lookahead);
             write_mono(&args[3], &r.out);
-            println!("mode {mode} : RTF {:.3}, latence {:.1} ms", r.rtf, r.latency as f32 / 48.0);
+            println!("mode {mode} : RTF {:.3}, pire trame {:.1} ms, latence {:.1} ms", r.rtf, r.worst_ms, r.latency as f32 / 48.0);
             if let Some(csv) = arg(&args, "--csv") {
-                let mut s = String::from("t,lsnr,vad,gain,open,in_db,out_db,makeup_db,spk,who\n");
+                let mut s = String::from("t,vad,gain,open,in_db,out_db,spk,who,heard\n");
                 for (i, st) in r.stats.iter().enumerate() {
-                    s += &format!("{:.2},{:.1},{:.3},{:.3},{},{:.1},{:.1},{:.2},{:.3},{}\n", i as f32 * 0.01, st[0], st[1], st[2], st[3], st[4], st[5], st[8], st[9], st[10]);
+                    s += &format!("{:.2},{:.3},{:.3},{},{:.1},{:.1},{:.3},{},{}\n", i as f32 * 0.01, st.vad, st.gain, st.open as u8, st.in_db, st.out_db, st.spk_score, st.who as u8, r.heard[i]);
                 }
                 std::fs::write(csv, s).unwrap();
             }
@@ -210,7 +227,7 @@ fn main() {
             }
             println!("SNR d'entrée {snr} dB, {:.1} s", clean.len() as f32 / 48000.0);
             println!("{:<6} {:>9} {:>11} {:>7} {:>10}", "mode", "SI-SDR", "résidu dB", "RTF", "latence");
-            for mode in ["raw", "dfn", "full"] {
+            for mode in ["raw", "guard"] {
                 let r = run(&mix, mode, lookahead);
                 println!(
                     "{:<6} {:>8.2}  {:>10.1} {:>7.3} {:>7.1} ms",
@@ -225,6 +242,6 @@ fn main() {
                 }
             }
         }
-        _ => eprintln!("usage : nc-cli process <in.wav> <out.wav> [--mode raw|dfn|guard|full] [--voice empreinte.bin] [--me 0.38] [--other 0.28] [--lookahead N] [--csv f] [--atten dB] [--pf beta] [--threshold p] [--makeup 0|1]\n        nc-cli enroll <ta_voix.wav> <empreinte.bin>\n        nc-cli eval <propre.wav> <bruit.wav> [--snr dB] [--out dossier]"),
+        _ => eprintln!("usage : nc-cli process <in.wav> <out.wav> [--mode raw|guard] [--voice empreinte.bin]... [--toi toi.onnx]... [--cut n]... [--loose] [--me 0.38] [--other 0.28] [--lookahead N] [--csv f] [--threshold p]\n        nc-cli enroll <ta_voix.wav> <empreinte.bin>\n        nc-cli eval <propre.wav> <bruit.wav> [--snr dB] [--out dossier]"),
     }
 }

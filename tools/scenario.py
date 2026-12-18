@@ -1,6 +1,6 @@
 """Banc d'essai : bruit seul / voix + bruit / bruit seul, pour chaque catégorie de bruit.
 
-Mesure pour chaque mode (raw, dfn, full) :
+Mesure pour chaque mode (raw, guard) :
   - fuite (dB) : niveau de sortie pendant les passages SANS voix (plus c'est bas, mieux c'est) ;
   - SI-SDR (dB) sur le passage avec voix (qualité de la voix gardée) ;
   - vad : probabilité de voix médiane / max (sortie de Silero) pendant le bruit seul.
@@ -39,8 +39,7 @@ def main():
     ap.add_argument('noises')
     ap.add_argument('--snr', type=float, default=5)
     ap.add_argument('--cli', default=os.path.join(os.path.dirname(__file__), '..', 'core', 'target', 'release', 'nc-cli.exe'))
-    ap.add_argument('--lookahead', default='3')
-    ap.add_argument('--atten', help='limite d\'atténuation de DFN (dB)')
+    ap.add_argument('--lookahead', default='15')
     ap.add_argument('--keep', help='dossier où garder les wav')
     a = ap.parse_args()
 
@@ -50,7 +49,7 @@ def main():
     noise_only = np.r_[0:pad, pad + len(speech):len(clean)]
     sp = slice(pad, pad + len(speech))
 
-    print(f"{'bruit':<17}{'fuite raw':>10}{'dfn':>8}{'full':>8}   {'SI-SDR raw':>10}{'dfn':>7}{'full':>7}   vad(bruit) méd/max")
+    print(f"{'bruit':<17}{'fuite raw':>10}{'guard':>8}   {'SI-SDR raw':>10}{'guard':>7}   vad(bruit) méd/max")
     tmp = a.keep or tempfile.mkdtemp()
     os.makedirs(tmp, exist_ok=True)
     for f in sorted(glob.glob(os.path.join(a.noises, '*.wav'))):
@@ -68,19 +67,19 @@ def main():
         src = os.path.join(tmp, f'{name}_mix.wav')
         sf.write(src, mix, SR, subtype='FLOAT')
         leak, sdr, vad = [], [], ''
-        for mode in ['raw', 'dfn', 'full']:
+        for mode in ['raw', 'guard']:
             out = os.path.join(tmp, f'{name}_{mode}.wav')
             csv = os.path.join(tmp, f'{name}_{mode}.csv')
-            subprocess.run([a.cli, 'process', src, out, '--mode', mode, '--lookahead', a.lookahead, '--csv', csv] + (['--atten', a.atten] if a.atten else []), check=True, capture_output=True)
+            subprocess.run([a.cli, 'process', src, out, '--mode', mode, '--lookahead', a.lookahead, '--csv', csv], check=True, capture_output=True)
             y = load(out)
             leak.append(db(y[noise_only]))
             sdr.append(si_sdr(y[sp], ref[sp]))
-            if mode == 'full':
+            if mode == 'guard':
                 st = np.genfromtxt(csv, delimiter=',', names=True)
                 fr = np.r_[0:pad // 480, (pad + len(speech)) // 480: len(clean) // 480]
                 v = st['vad'][fr]
                 vad = f'{np.median(v):.2f}/{v.max():.2f}  ouvert {100 * st["open"][fr].mean():.0f}%'
-        print(f'{name:<17}{leak[0]:>10.1f}{leak[1]:>8.1f}{leak[2]:>8.1f}   {sdr[0]:>10.2f}{sdr[1]:>7.2f}{sdr[2]:>7.2f}   {vad}')
+        print(f'{name:<17}{leak[0]:>10.1f}{leak[1]:>8.1f}   {sdr[0]:>10.2f}{sdr[1]:>7.2f}   {vad}')
 
 
 if __name__ == '__main__':

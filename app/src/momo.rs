@@ -503,6 +503,7 @@ pub enum Icon {
     Plug,
     Gear,
     Volume,
+    Check,
 }
 
 pub fn icon(p: &Painter, center: Pos2, size: f32, i: Icon, c: Color32) {
@@ -517,8 +518,9 @@ pub fn icon(p: &Painter, center: Pos2, size: f32, i: Icon, c: Color32) {
         Icon::Plug => "M9 3V8M15 3V8M6 8H18V12C18 20 6 20 6 12ZM12 18V21",
         Icon::Gear => "M12 3V6M12 18V21M3 12H6M18 12H21M5.6 5.6L7.8 7.8M16.2 16.2L18.4 18.4M18.4 5.6L16.2 7.8M7.8 16.2L5.6 18.4M15.5 12C15.5 16.7 8.5 16.7 8.5 12C8.5 7.3 15.5 7.3 15.5 12Z",
         Icon::Volume => "M4 9V15H8L12 19V5L8 9ZM16 9Q19 12 16 15",
+        Icon::Check => "M4 13L9.5 18.5L20 6.5",
     };
-    pen.line(d, 2.4 * k, c);
+    pen.line(d, if matches!(i, Icon::Check) { 3.6 } else { 2.4 } * k, c);
     if matches!(i, Icon::MicOff) {
         pen.line("M4 3L20 21", 2.4 * k, c);
     }

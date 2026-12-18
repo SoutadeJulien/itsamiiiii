@@ -4,7 +4,7 @@ use nc_app::trainer::Trainer;
 
 fn main() {
     let t = Trainer::default();
-    t.start();
+    t.start(1);
     let mut last = String::new();
     loop {
         std::thread::sleep(std::time::Duration::from_millis(500));

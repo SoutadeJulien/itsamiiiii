@@ -1886,8 +1886,6 @@ dependencies = [
 name = "nc-core"
 version = "0.2.2"
 dependencies = [
- "getrandom 0.2.14",
- "ndarray",
  "realfft",
  "tract-onnx",
 ]

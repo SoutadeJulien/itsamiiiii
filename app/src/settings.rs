@@ -8,6 +8,15 @@ pub const ROOM_SECS: u32 = 10;
 pub const ATTACK_MS: u32 = nc_core::guard::ATTACK_MS as u32;
 pub const RELEASE_MS: u32 = nc_core::guard::RELEASE_MS as u32;
 
+/// Réglages d'une voix enregistrée.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct VoiceRule {
+    pub name: String,
+    /// Cette voix est coupée.
+    pub cut: bool,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -31,6 +40,8 @@ pub struct Settings {
     pub echo_network: bool,
     pub voice_gate: bool,
     pub only_me: bool,
+    /// Nom et état des voix enregistrées, par identifiant (voir `profile`).
+    pub voices: std::collections::BTreeMap<u32, VoiceRule>,
     /// Sensibilité du filtre de voix, en % (50 = seuil d'origine ; plus haut = s'ouvre sur une voix plus faible).
     pub sensitivity: u32,
     /// Ouverture et fermeture du filtre de voix, en millisecondes.
@@ -66,6 +77,7 @@ impl Default for Settings {
             echo_network: true,
             voice_gate: true,
             only_me: true,
+            voices: Default::default(),
             sensitivity: SENSITIVITY,
             attack_ms: ATTACK_MS,
             release_ms: RELEASE_MS,
@@ -88,6 +100,11 @@ fn path() -> Option<std::path::PathBuf> {
 }
 
 impl Settings {
+    /// Voix coupées : un bit par identifiant.
+    pub fn cut_voices(&self) -> u64 {
+        self.voices.iter().filter(|(id, v)| v.cut && **id < 64).fold(0, |m, (id, _)| m | 1 << id)
+    }
+
     /// Seuil de probabilité de voix : 0,95 à 0 %, 0,85 à 50 % (d'origine), 0,25 à 100 %.
     /// Mesuré sur la conversation de test baissée de 20 dB : à 0,85, 18 % de ta voix est coupée ; à 0,40, 3 %.
     pub fn voice_threshold(&self) -> f32 {
@@ -103,6 +120,10 @@ impl Settings {
     }
 
     pub fn save(&self) {
+        // essai (NC_FILE) lancé à côté de l'appli : sa copie, lue au démarrage, écraserait la sienne
+        if std::env::var_os("NC_FILE").is_some() {
+            return;
+        }
         if let Some(p) = path() {
             let _ = std::fs::write(p, serde_json::to_string_pretty(self).unwrap());
         }
@@ -130,5 +151,20 @@ pub fn set_autostart(on: bool) {
         }
     } else {
         let _ = key.delete_value("noiseCanceller");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn voix_coupees_relues_telles_quelles() {
+        let mut s = Settings::default();
+        s.voices.insert(1, VoiceRule { name: "Ana".into(), cut: false });
+        s.voices.insert(3, VoiceRule { name: "Léo".into(), cut: true });
+        let r: Settings = serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
+        assert_eq!(r, s);
+        assert_eq!(r.cut_voices(), 1 << 3);
     }
 }

@@ -1,7 +1,7 @@
 //! Bruit de la pièce : on enregistre quelques secondes de pièce vide, puis on retire ce bruit-là de
 //! tout ce qui sort du micro, y compris sous la voix (filtre de Wiener, profil de bruit fixe).
 //!
-//! Contrairement à DeepFilterNet, rien n'est deviné : seules les fréquences proches du niveau
+//! Rien n'est deviné : seules les fréquences proches du niveau
 //! enregistré sont baissées, et jamais de plus de `reduction` dB. Conséquence : seuls les bruits
 //! constants (ventilateur, souffle, ronflement) partent, pas un clavier ni une porte.
 //! STFT de 20 ms, pas de 10 ms, fenêtre racine de Hann : 10 ms de retard.

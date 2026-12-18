@@ -34,10 +34,12 @@ panneau.
   dans tes applis.
 - **Annulation d'écho des enceintes :** retire le son des enceintes que le micro capte.
 - **Filtre de voix :** coupe tout ce qui n'est pas de la parole (clavier, ventilateur, porte...).
-- **Seulement ta voix :** coupe aussi la voix des autres. Enregistre d'abord ta voix : dans
-  *Ta voix*, clique sur *Enregistrer ma voix...* et lis le texte à voix haute pendant environ 2 minutes.
-- **Améliorer la reconnaissance :** entraîne le détecteur sur ta voix, sur ton ordinateur, en environ
-  15 minutes. **La première fois, il faut une connexion internet** : l'appli télécharge environ
+- **Seulement les voix enregistrées :** coupe aussi la voix des autres. Enregistre d'abord ta voix : dans
+  *Voix*, clique sur *Enregistrer ma voix...* et lis le texte à voix haute pendant environ 2 minutes.
+- **Plusieurs personnes :** jusqu'à 8 voix peuvent être enregistrées, chacune avec son nom. Un bouton à
+  côté du nom la laisse passer ou la coupe, et un témoin s'allume quand le micro la reconnaît.
+- **Améliorer la reconnaissance** (menu *...* d'une voix) **:** entraîne le détecteur sur cette voix, sur ton ordinateur, en environ
+  15 minutes. Une coche à côté du nom montre que c'est fait. **La première fois, il faut une connexion internet** : l'appli télécharge environ
   650 Mo (Python, PyTorch et un paquet de voix d'exemple). Ensuite, tout fonctionne hors ligne.
 - **Avancé :** réseau anti-écho résiduel, avance, lancement au démarrage de Windows, langue
   (anglais / français), licences.

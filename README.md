@@ -31,10 +31,12 @@ The app lives in the notification area of the taskbar. Click its icon to open th
   microphone to choose in your apps.
 - **Speaker echo cancellation:** removes the sound of your speakers picked up by the microphone.
 - **Voice filter:** cuts everything that is not speech (keyboard, fan, door...).
-- **Only your voice:** also cuts other people's voices. Record your voice first: in *Your voice*,
+- **Only recorded voices:** also cuts everyone else. Record your voice first: in *Voices*,
   click *Record my voice...* and read the text aloud for about 2 minutes.
-- **Improve recognition:** trains the voice detector on your own voice, on your computer, in about
-  15 minutes. **The first time, this needs an internet connection**: the app downloads about 650 MB
+- **Several people:** up to 8 voices can be recorded, each with a name. A button next to each name
+  lets that voice through or cuts it, and a dot lights up when the microphone recognises it.
+- **Improve recognition** (the *...* menu of a voice): trains the detector on that voice, on your computer, in about
+  15 minutes. A check mark next to the name shows it is done. **The first time, this needs an internet connection**: the app downloads about 650 MB
   (Python, PyTorch and a pack of sample voices). After that, it works offline.
 - **Advanced:** residual echo network, lookahead, start with Windows, language (English / French),
   licences.

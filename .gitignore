@@ -9,7 +9,6 @@ __pycache__/
 /third_party/
 /runs/
 /voix/
-/web/
 /core/tests/
 
 # modèle « toi » entraîné sur une voix personnelle
@@ -17,9 +16,3 @@ __pycache__/
 /core/models/toi_seuils.json
 
 /.claude/
-
-# outils de l'ancien prototype web (dossier web/ non publié)
-/tools/build-wasm.sh
-/tools/serve.mjs
-/tools/wasm-check.mjs
-/tools/analyze_run.py

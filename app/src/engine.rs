@@ -62,8 +62,12 @@ pub struct Shared {
     pub speakers_db: AtomicF32,
     pub out_db: AtomicF32,
     pub gate_open: AtomicBool,
-    /// 0 : inconnu, 1 : toi, 2 : quelqu'un d'autre
+    /// 0 : inconnu, 1 : une voix qui passe, 2 : une voix coupée
     pub who: AtomicU32,
+    /// Voix enregistrée reconnue (identifiant, 0 : aucune).
+    pub heard: AtomicU32,
+    /// Voix coupées (`Settings::cut_voices`).
+    pub cut_voices: std::sync::atomic::AtomicU64,
     pub echo_delay_ms: AtomicF32,
     pub cpu: AtomicF32,
     pub latency_ms: AtomicF32,
@@ -72,8 +76,6 @@ pub struct Shared {
     pub out_count: std::sync::atomic::AtomicU64,
     /// Inscription en cours : le son brut du micro s'y ajoute.
     pub recording: Mutex<Option<Vec<f32>>>,
-    /// Ce qui reconnaît ta voix : 0 rien, 1 empreinte, 2 détecteur affiné.
-    pub voice_kind: AtomicU32,
     pub status: Mutex<String>,
     pub names: Mutex<[String; 3]>,
     /// Écoute du micro : LISTEN_OFF, LISTEN_RAW ou LISTEN_PROCESSED.
@@ -125,6 +127,7 @@ impl Shared {
         self.echo_network.store(s.echo_network, Relaxed);
         self.voice_gate.store(s.voice_gate, Relaxed);
         self.only_me.store(s.only_me, Relaxed);
+        self.cut_voices.store(s.cut_voices(), Relaxed);
         self.threshold.set(s.voice_threshold());
         self.attack_ms.set(s.attack_ms as f32);
         self.release_ms.set(s.release_ms as f32);
@@ -593,23 +596,7 @@ fn capture(sh: &Shared, s: &Settings, spk: &Mutex<Fifo>, out: &Mutex<Fifo>, mon:
     // modèles : chargés avant d'ouvrir le micro
     let lookahead = (s.lookahead_ms as usize / 10).clamp(3, 50);
     let mut proc = Processor::new(lookahead)?;
-    let kind = match crate::profile::load() {
-        crate::profile::Voice::Tuned(onnx, thr) => {
-            match thr {
-                Some((me, other)) => proc.set_toi_model_with(&onnx, me, other)?,
-                None => proc.set_toi_model(&onnx)?,
-            }
-            2
-        }
-        crate::profile::Voice::Print(p) => {
-            let mut e = [0.0f32; nc_core::speaker::EMB];
-            e.copy_from_slice(&p.print);
-            proc.set_voice_profile(e, p.me, p.other)?;
-            1
-        }
-        crate::profile::Voice::None => 0,
-    };
-    sh.voice_kind.store(kind, Relaxed);
+    proc.set_voices(crate::profile::load_all()?, true)?;
     let res = Residual::new(crate::RES_ONNX, crate::RES_BANDS).map_err(|e| e.to_string())?;
     let mut ek = EchoKiller::new(1000.0, Some(res), s.echo_delay_ms);
     let dev = find(Direction::Capture, &s.mic)?;
@@ -731,7 +718,7 @@ fn capture(sh: &Shared, s: &Settings, spk: &Mutex<Fifo>, out: &Mutex<Fifo>, mon:
             proc.set_param(Param::GuardThreshold, sh.threshold.get());
             proc.set_param(Param::GuardAttackMs, sh.attack_ms.get());
             proc.set_param(Param::GuardReleaseMs, sh.release_ms.get());
-            proc.set_speaker_enabled(sh.only_me.load(Relaxed));
+            proc.set_voice_rules(sh.cut_voices.load(Relaxed), sh.only_me.load(Relaxed));
             let want = match &room {
                 Some(_) if sh.room.load(Relaxed) => 1 + echo as u32,
                 _ => 0,
@@ -753,8 +740,9 @@ fn capture(sh: &Shared, s: &Settings, spk: &Mutex<Fifo>, out: &Mutex<Fifo>, mon:
                 taps[2].extend_from_slice(&proc.output);
             }
             sh.out_db.set(db(&proc.output));
-            sh.gate_open.store(proc.stats[3] > 0.5, Relaxed);
-            sh.who.store(proc.stats[10] as u32, Relaxed);
+            sh.gate_open.store(proc.stats.open, Relaxed);
+            sh.who.store(proc.stats.who as u32, Relaxed);
+            sh.heard.store(proc.heard(), Relaxed);
             let echo_lat = if echo { ek.latency() as f32 / 48.0 } else { 0.0 };
             monitor.tick(sh, mon, &x, &proc.output, echo_lat + proc.latency_ms());
             sh.latency_ms.set(echo_lat + proc.latency_ms() + (OUT_RESERVE + DEVICE_AHEAD) as f32 / 48.0);

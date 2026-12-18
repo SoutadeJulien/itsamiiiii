@@ -1,19 +1,13 @@
-//! nc-core : réduction de bruit du micro, 48 kHz mono, trames de 10 ms (480 échantillons).
+//! nc-core : filtre de voix du micro, 48 kHz mono, trames de 10 ms (480 échantillons).
 //!
-//! Chaîne : micro -> DeepFilterNet3 (retire le bruit mélangé à la voix)
-//!                -> compensation du niveau de voix (makeup.rs)
-//!                -> VoiceGuard (coupe ce qui n'est pas de la voix humaine entre les phrases)
-//!                   + reconnaissance du locuteur (speaker.rs) : ne s'ouvre que pour TA voix
-//!                     quand une empreinte vocale est chargée.
-//! DFN est désactivé par défaut : sur le micro de l'utilisateur, il dégradait la voix à l'écoute.
-//!
-//! Interface « C » minimale, pensée pour un AudioWorklet : pas de wasm-bindgen, pas d'import JS,
-//! aucune allocation côté JS par trame. Le JS écrit 480 échantillons dans `nc_input`, appelle
-//! `nc_process`, lit 480 échantillons dans `nc_output`.
+//! Chaîne : [bruit de la pièce (room.rs), optionnel]
+//!          -> VoiceGuard (guard.rs) : coupe ce qui n'est pas de la voix humaine entre les phrases
+//!             + reconnaissance du locuteur (speaker.rs) : coupe les voix qu'on a choisi de couper.
+//! L'anti-écho est en amont, dans l'appli (app/src/echo.rs).
+//! DeepFilterNet3 a été retiré : sur le micro de l'utilisateur, il dégradait la voix à l'écoute.
 
 pub mod fbank;
 pub mod guard;
-pub mod makeup;
 pub mod resample;
 pub mod room;
 pub mod speaker;
@@ -21,68 +15,49 @@ pub mod vad;
 
 use std::collections::VecDeque;
 
-#[cfg(feature = "dfn")]
-use df::tract::{DfParams, DfTract, RuntimeParams};
-#[cfg(feature = "dfn")]
-use ndarray::{ArrayView2, ArrayViewMut2};
-
 use guard::Guard;
-use makeup::Makeup;
 use resample::Decimator3;
 use speaker::{SpeakerGate, SpeakerId, Who, EMB};
 use vad::SileroVad;
 
 pub const SAMPLE_RATE: usize = 48000;
-pub const STATS_LEN: usize = 11;
+/// Taille d'une trame : 10 ms.
+pub const HOP: usize = 480;
 
-/// Réglages modifiables pendant le traitement (`nc_set_param`).
-#[repr(u32)]
+/// Réglages modifiables pendant le traitement (`Processor::set_param`).
 #[derive(Clone, Copy, Debug)]
 pub enum Param {
-    DfnEnabled = 0,
-    /// Atténuation maximale de DFN en dB (100 : illimitée).
-    AttenLimDb = 1,
-    /// Post-filtre de DFN (0 : désactivé, ~0.02 : plus agressif sur le bruit résiduel).
-    PostFilterBeta = 2,
-    GuardEnabled = 3,
-    GuardThreshold = 4,
-    GuardFloorDb = 5,
-    GuardHangoverMs = 6,
-    /// 1 : compense le niveau de voix perdu dans DFN.
-    Makeup = 7,
+    GuardEnabled,
+    GuardThreshold,
+    GuardFloorDb,
+    GuardHangoverMs,
     /// Durées d'ouverture et de fermeture de VoiceGuard (constantes de temps, en ms).
-    GuardAttackMs = 8,
-    GuardReleaseMs = 9,
+    GuardAttackMs,
+    GuardReleaseMs,
 }
 
-impl Param {
-    pub fn from_u32(v: u32) -> Option<Self> {
-        use Param::*;
-        Some(match v {
-            0 => DfnEnabled,
-            1 => AttenLimDb,
-            2 => PostFilterBeta,
-            3 => GuardEnabled,
-            4 => GuardThreshold,
-            5 => GuardFloorDb,
-            6 => GuardHangoverMs,
-            7 => Makeup,
-            8 => GuardAttackMs,
-            9 => GuardReleaseMs,
-            _ => return None,
-        })
-    }
+/// Mesures de la dernière trame.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Stats {
+    /// Probabilité de voix (NaN sans VoiceGuard).
+    pub vad: f32,
+    /// Gain appliqué par VoiceGuard.
+    pub gain: f32,
+    /// Décision d'ouverture sur la trame la plus récente.
+    pub open: bool,
+    pub in_db: f32,
+    pub out_db: f32,
+    /// Similarité avec la voix reconnue (NaN si pas calculée).
+    pub spk_score: f32,
+    pub who: Who,
 }
 
 pub struct Processor {
-    #[cfg(feature = "dfn")]
-    df: DfTract,
     vad: SileroVad,
     decim: Decimator3,
     vad_buf: Vec<f32>,
     vad_prob: f32,
     guard: Guard,
-    makeup: Makeup,
     speaker: Option<SpeakerGate>,
     /// Détecteur mis de côté pendant qu'il est désactivé (évite de le recharger).
     speaker_off: Option<SpeakerGate>,
@@ -92,16 +67,11 @@ pub struct Processor {
     lookahead: usize,
     /// Décisions d'ouverture en attente (voir `VAD_LEAD`).
     decisions: VecDeque<bool>,
-    hop: usize,
-    dfn_enabled: bool,
     guard_enabled: bool,
-    pub input: Vec<f32>,
-    pub output: Vec<f32>,
-    enhanced: Vec<f32>,
-    /// [lsnr dB, proba voix, gain VoiceGuard, ouvert (0/1), niveau entrée dB, niveau sortie dB, latence ms,
-    ///  réservé (temps de calcul, rempli par le worklet), compensation dB,
-    ///  similarité avec ton empreinte (NaN si pas calculée), locuteur (0 inconnu, 1 toi, 2 autre)]
-    pub stats: [f32; STATS_LEN],
+    pub input: [f32; HOP],
+    pub output: [f32; HOP],
+    work: [f32; HOP],
+    pub stats: Stats,
 }
 
 fn rms_db(x: &[f32]) -> f32 {
@@ -109,97 +79,74 @@ fn rms_db(x: &[f32]) -> f32 {
     10.0 * e.max(1e-12).log10()
 }
 
-/// Avance (trames de 10 ms) de l'ouverture sur la détection de voix : la porte s'ouvre 30 ms avant
-/// le début du mot. Toute avance au-delà sert à la reconnaissance du locuteur : les décisions
+/// Avance (trames de 10 ms) de l'ouverture sur la détection de voix : la porte s'ouvre 80 ms avant
+/// que Silero ne dépasse le seuil (bornée par le lookahead). Silero met 30 à 130 ms à réagir au début
+/// d'une phrase : avec 30 ms, mesuré sur test_conversation (lookahead 150 ms), 2 débuts de phrase sur 7
+/// perdaient 6 et 73 dB sur leurs 50 premières ms ; avec 80 ms, aucun. Sans coût mesuré : fuite des
+/// autres voix inchangée (0,1 dB), sortie identique sur 33 bruits d'ESC-50.
+/// Toute avance au-delà sert à la reconnaissance du locuteur : les décisions
 /// d'ouverture attendent `lookahead - VAD_LEAD` trames, et quand le locuteur est reconnu comme
 /// quelqu'un d'autre, celles encore en attente sont annulées : sa voix fuit d'autant moins.
 /// (Retarder tout ensemble ne servait à rien : l'ouverture avançait d'autant, la fuite restait la même.)
-pub const VAD_LEAD: usize = 3;
-
-/// Atténuation maximale de DFN par défaut, en dB (voir `Processor::new`).
-pub const DEFAULT_ATTEN_LIM_DB: f32 = 15.0;
+pub const VAD_LEAD: usize = 8;
 
 impl Processor {
-    /// `lookahead_frames` : avance de VoiceGuard, en trames de 10 ms (0 à 60 ; 3 conseillé sans
-    /// empreinte vocale ; plus avec, pour réduire la fuite des autres voix, au prix de la latence).
+    /// `lookahead_frames` : avance de VoiceGuard, en trames de 10 ms (0 à 60). Au moins `VAD_LEAD`,
+    /// sinon les débuts de phrase sont coupés ; plus avec la reconnaissance des voix, pour réduire la
+    /// fuite des autres voix, au prix de la latence.
     pub fn new(lookahead_frames: usize) -> anyhow_lite::Result<Self> {
-        // DFN limité à 15 dB : sans limite (100), il « pince » la voix entre les syllabes et sur les
-        // harmoniques faibles (mesuré sur micro : jusqu'à 50 % des tranches de 5 ms de voix à plus de
-        // 10 dB sous l'original, voix qui fluctue et accroche). Les silences, eux, sont coupés par
-        // VoiceGuard (-120 dB) : la limite ne laisse du bruit que sous la voix, où elle le masque.
-        #[cfg(feature = "dfn")]
-        let (df, hop, dfn_delay_frames) = {
-            let rp = RuntimeParams::default_with_ch(1).with_atten_lim(DEFAULT_ATTEN_LIM_DB);
-            let df = DfTract::new(DfParams::default(), &rp).map_err(anyhow_lite::msg)?;
-            assert_eq!(df.sr, SAMPLE_RATE);
-            let hop = df.hop_size;
-            let d = (df.fft_size - df.hop_size + df.lookahead * df.hop_size) / df.hop_size;
-            (df, hop, d)
-        };
-        #[cfg(not(feature = "dfn"))]
-        let (hop, dfn_delay_frames) = (480, 0);
         let vad = SileroVad::new().map_err(anyhow_lite::msg)?;
         let lookahead = lookahead_frames.min(60);
         let mut p = Self {
-            #[cfg(feature = "dfn")]
-            df,
             vad,
             decim: Decimator3::new(),
             vad_buf: Vec::with_capacity(vad::WINDOW * 2),
             vad_prob: 0.0,
             guard: Guard::new(SAMPLE_RATE as f32),
-            makeup: Makeup::new(dfn_delay_frames),
             speaker: None,
             speaker_off: None,
             room: None,
-            delay: VecDeque::with_capacity((lookahead + 1) * 480),
+            delay: VecDeque::with_capacity((lookahead + 1) * HOP),
             lookahead,
-            decisions: VecDeque::with_capacity(32),
-            hop,
-            dfn_enabled: false,
+            decisions: VecDeque::with_capacity(64),
             guard_enabled: true,
-            input: vec![0.0; hop],
-            output: vec![0.0; hop],
-            enhanced: vec![0.0; hop],
-            stats: [0.0; STATS_LEN],
+            input: [0.0; HOP],
+            output: [0.0; HOP],
+            work: [0.0; HOP],
+            stats: Stats::default(),
         };
         p.reset_delay();
         Ok(p)
     }
 
-    /// Charge (ou retire) ton empreinte vocale : VoiceGuard ne s'ouvre plus que pour ta voix.
-    pub fn set_voice_print(&mut self, print: Option<[f32; EMB]>) -> anyhow_lite::Result<()> {
-        self.speaker = match print {
-            Some(p) => Some(SpeakerGate::new(p).map_err(anyhow_lite::msg)?),
-            None => None,
-        };
+    /// Charge les voix enregistrées (aucune : la porte s'ouvre pour toutes les voix).
+    /// `live` : traitement en temps réel (voir `SpeakerGate::new`).
+    pub fn set_voices(&mut self, voices: Vec<speaker::Voice>, live: bool) -> anyhow_lite::Result<()> {
+        self.speaker_off = None;
+        self.speaker = if voices.is_empty() { None } else { Some(SpeakerGate::new(voices, live).map_err(anyhow_lite::msg)?) };
         Ok(())
     }
 
-    /// Charge ton empreinte vocale avec des seuils adaptés à ta voix (`enroll_profile`).
-    pub fn set_voice_profile(&mut self, print: [f32; EMB], me: f32, other: f32) -> anyhow_lite::Result<()> {
-        let params = speaker::GateParams { me, other, ..Default::default() };
-        self.speaker = Some(SpeakerGate::with_params(print, params).map_err(anyhow_lite::msg)?);
-        Ok(())
+    /// Quelles voix passent (`cut` : un bit par identifiant, 1 = coupée), et `strict` : couper aussi les
+    /// voix non enregistrées. Sans rien à couper, la reconnaissance s'arrête (modèles gardés).
+    pub fn set_voice_rules(&mut self, cut: u64, strict: bool) {
+        let Some(g) = self.speaker.as_mut().or(self.speaker_off.as_mut()) else { return };
+        g.strict = strict;
+        let mut any = false;
+        for v in &mut g.voices {
+            v.pass = cut >> v.id & 1 == 0;
+            any |= !v.pass;
+        }
+        self.set_speaker_enabled(strict || any);
     }
 
-    /// Charge le détecteur « toi / pas toi » entraîné sur ta voix (fichier ONNX de tools/train_toi).
-    pub fn set_toi_model(&mut self, onnx: &[u8]) -> anyhow_lite::Result<()> {
-        self.speaker = Some(SpeakerGate::new_toi(onnx).map_err(anyhow_lite::msg)?);
-        Ok(())
+    /// Identifiant de la voix enregistrée qu'on entend (0 : aucune).
+    pub fn heard(&self) -> u32 {
+        if self.guard_enabled { self.speaker.as_ref().map_or(0, |s| s.heard) } else { 0 }
     }
 
-    /// Comme `set_toi_model`, avec les seuils réglés à l'affinage (logits : toi, autre).
-    pub fn set_toi_model_with(&mut self, onnx: &[u8], me: f32, other: f32) -> anyhow_lite::Result<()> {
-        let mut g = SpeakerGate::new_toi(onnx).map_err(anyhow_lite::msg)?;
-        g.params.me = me;
-        g.params.other = other;
-        self.speaker = Some(g);
-        Ok(())
-    }
-
-    /// Active ou désactive la reconnaissance de ta voix sans recharger le modèle.
-    pub fn set_speaker_enabled(&mut self, on: bool) {
+    /// Active ou désactive la reconnaissance des voix sans recharger les modèles.
+    fn set_speaker_enabled(&mut self, on: bool) {
         if on && self.speaker.is_none() {
             self.speaker = self.speaker_off.take();
         } else if !on && self.speaker.is_some() {
@@ -222,19 +169,11 @@ impl Processor {
         self.speaker.as_mut()
     }
 
-    pub fn hop_size(&self) -> usize {
-        self.hop
-    }
-
     /// Retard total ajouté au son, en millisecondes.
     pub fn latency_ms(&self) -> f32 {
         let mut samples = 0;
-        #[cfg(feature = "dfn")]
-        if self.dfn_enabled {
-            samples += self.df.fft_size - self.df.hop_size + self.df.lookahead * self.df.hop_size;
-        }
         if self.guard_enabled {
-            samples += self.lookahead * self.hop;
+            samples += self.lookahead * HOP;
         }
         if self.room.is_some() {
             samples += room::HOP;
@@ -244,20 +183,13 @@ impl Processor {
 
     fn reset_delay(&mut self) {
         self.delay.clear();
-        self.delay.extend(std::iter::repeat(0.0).take(self.lookahead * self.hop));
+        self.delay.extend(std::iter::repeat(0.0).take(self.lookahead * HOP));
         self.decisions.clear();
         self.decisions.extend(std::iter::repeat(false).take(self.lookahead.saturating_sub(VAD_LEAD)));
     }
 
     pub fn set_param(&mut self, param: Param, value: f32) {
         match param {
-            Param::DfnEnabled => self.dfn_enabled = cfg!(feature = "dfn") && value != 0.0,
-            #[cfg(feature = "dfn")]
-            Param::AttenLimDb => self.df.set_atten_lim(value.clamp(0.0, 100.0)),
-            #[cfg(feature = "dfn")]
-            Param::PostFilterBeta => self.df.set_pf_beta(value.clamp(0.0, 0.2)),
-            #[cfg(not(feature = "dfn"))]
-            Param::AttenLimDb | Param::PostFilterBeta => {}
             Param::GuardEnabled => {
                 let on = value != 0.0;
                 if on != self.guard_enabled {
@@ -271,34 +203,19 @@ impl Processor {
             Param::GuardReleaseMs => self.guard.set_release_ms(value),
             Param::GuardFloorDb => self.guard.params.floor_db = value.clamp(-100.0, 0.0),
             Param::GuardHangoverMs => self.guard.params.hangover_frames = (value.clamp(0.0, 2000.0) / 10.0).round() as u32,
-            Param::Makeup => self.makeup.enabled = value != 0.0,
         }
     }
 
     /// Traite `self.input` (une trame) vers `self.output`.
     pub fn process(&mut self) -> anyhow_lite::Result<()> {
         let in_db = rms_db(&self.input);
-        // 1. DeepFilterNet3
-        #[cfg(feature = "dfn")]
-        let lsnr = if self.dfn_enabled {
-            let noisy = ArrayView2::from_shape((1, self.hop), &self.input).unwrap();
-            let enh = ArrayViewMut2::from_shape((1, self.hop), &mut self.enhanced).unwrap();
-            self.df.process(noisy, enh).map_err(anyhow_lite::msg)?
-        } else {
-            self.enhanced.copy_from_slice(&self.input);
-            f32::NAN
-        };
-        #[cfg(not(feature = "dfn"))]
-        let lsnr = {
-            self.enhanced.copy_from_slice(&self.input);
-            f32::NAN
-        };
+        self.work = self.input;
 
-        // 2. Silero VAD sur le signal nettoyé, ramené à 16 kHz (seulement avec VoiceGuard)
+        // 1. Silero VAD sur le son d'origine, ramené à 16 kHz (seulement avec VoiceGuard)
         let mut who = Who::Unknown;
         if self.guard_enabled {
             let before = self.vad_buf.len();
-            self.decim.push(&self.enhanced, &mut self.vad_buf);
+            self.decim.push(&self.work, &mut self.vad_buf);
             if let Some(s) = self.speaker.as_mut() {
                 s.push_audio(&self.vad_buf[before..]);
             }
@@ -306,7 +223,7 @@ impl Processor {
                 self.vad_prob = self.vad.process(&self.vad_buf[..vad::WINDOW]).map_err(anyhow_lite::msg)?;
                 self.vad_buf.drain(..vad::WINDOW);
             }
-            // 2b. Est-ce ta voix ? (seulement avec une empreinte chargée)
+            // 1b. Qui parle ? (seulement avec des voix enregistrées)
             if let Some(s) = self.speaker.as_mut() {
                 // seuil du filtre plus bas que 0,5 (voix faible) : l'analyse du locuteur suit, sinon une
                 // voix assez forte pour ouvrir ne serait jamais vérifiée
@@ -317,34 +234,23 @@ impl Processor {
         }
         let spk_score = self.speaker.as_ref().map_or(f32::NAN, |s| s.score);
 
-        // 3. Compensation du niveau de voix perdu dans DFN
-        let makeup_db = if self.dfn_enabled {
-            let prev = self.makeup.gain_db();
-            self.makeup.update(&self.input, &self.enhanced, self.vad_prob, lsnr);
-            self.makeup.apply(&mut self.enhanced, prev);
-            self.makeup.gain_db()
-        } else {
-            0.0
-        };
-
-        // 3b. Bruit de la pièce. Après les détecteurs, exprès : ils jugent le son d'origine, donc
+        // 2. Bruit de la pièce. Après les détecteurs, exprès : ils jugent le son d'origine, donc
         // l'option ne change rien à l'ouverture de la porte.
         if let Some(r) = self.room.as_mut() {
-            r.process(&mut self.enhanced);
+            r.process(&mut self.work);
         }
 
         if !self.guard_enabled {
-            self.output.copy_from_slice(&self.enhanced);
-            self.stats = [lsnr, f32::NAN, 1.0, 1.0, in_db, rms_db(&self.output), self.latency_ms(), 0.0, makeup_db, f32::NAN, 0.0];
+            self.output = self.work;
+            self.stats = Stats { vad: f32::NAN, gain: 1.0, open: true, in_db, out_db: rms_db(&self.output), spk_score: f32::NAN, who: Who::Unknown };
             return Ok(());
         }
 
-        // 4. Décision sur la trame la plus récente, appliquée à la trame retardée
-        let lsnr_for_guard = if lsnr.is_nan() { 0.0 } else { lsnr };
-        let open = self.guard.decide(self.vad_prob, lsnr_for_guard, who == Who::Other);
+        // 3. Décision sur la trame la plus récente, appliquée à la trame retardée
+        let open = self.guard.decide(self.vad_prob, who == Who::Other);
         // file d'échantillons : `lookahead` trames d'avance
-        self.delay.extend(self.enhanced.iter().copied());
-        for (o, x) in self.output.iter_mut().zip(self.delay.drain(..self.hop)) {
+        self.delay.extend(self.work.iter().copied());
+        for (o, x) in self.output.iter_mut().zip(self.delay.drain(..HOP)) {
             *o = x;
         }
         if who == Who::Other {
@@ -353,7 +259,7 @@ impl Processor {
         self.decisions.push_back(open);
         let applied = self.decisions.pop_front().unwrap_or(open);
         let gain = self.guard.apply(&mut self.output, applied);
-        self.stats = [lsnr, self.vad_prob, gain, open as u8 as f32, in_db, rms_db(&self.output), self.latency_ms(), 0.0, makeup_db, spk_score, who as u8 as f32];
+        self.stats = Stats { vad: self.vad_prob, gain, open, in_db, out_db: rms_db(&self.output), spk_score, who };
         Ok(())
     }
 }
@@ -409,110 +315,4 @@ pub mod anyhow_lite {
     pub fn msg<E: std::fmt::Display>(e: E) -> String {
         e.to_string()
     }
-}
-
-// ---------------------------------------------------------------------------------------------
-// Interface C (wasm)
-// ---------------------------------------------------------------------------------------------
-
-/// Crée le traitement. Renvoie null en cas d'échec (modèle illisible…).
-#[no_mangle]
-pub extern "C" fn nc_create(lookahead_frames: u32) -> *mut Processor {
-    match Processor::new(lookahead_frames as usize) {
-        Ok(p) => Box::into_raw(Box::new(p)),
-        Err(_) => std::ptr::null_mut(),
-    }
-}
-
-/// # Safety
-/// `p` vient de `nc_create` et n'a pas déjà été libéré.
-#[no_mangle]
-pub unsafe extern "C" fn nc_destroy(p: *mut Processor) {
-    if !p.is_null() {
-        drop(Box::from_raw(p));
-    }
-}
-
-/// # Safety
-/// `p` vient de `nc_create`.
-#[no_mangle]
-pub unsafe extern "C" fn nc_frame_len(p: *mut Processor) -> u32 {
-    (*p).hop as u32
-}
-
-/// # Safety
-/// `p` vient de `nc_create`.
-#[no_mangle]
-pub unsafe extern "C" fn nc_input(p: *mut Processor) -> *mut f32 {
-    (*p).input.as_mut_ptr()
-}
-
-/// # Safety
-/// `p` vient de `nc_create`.
-#[no_mangle]
-pub unsafe extern "C" fn nc_output(p: *mut Processor) -> *const f32 {
-    (*p).output.as_ptr()
-}
-
-/// # Safety
-/// `p` vient de `nc_create`.
-#[no_mangle]
-pub unsafe extern "C" fn nc_stats(p: *mut Processor) -> *const f32 {
-    (*p).stats.as_ptr()
-}
-
-/// Renvoie 0 si tout va bien, -1 en cas d'erreur (la sortie est alors une copie de l'entrée).
-/// # Safety
-/// `p` vient de `nc_create`.
-#[no_mangle]
-pub unsafe extern "C" fn nc_process(p: *mut Processor) -> i32 {
-    let p = &mut *p;
-    match p.process() {
-        Ok(()) => 0,
-        Err(_) => {
-            let (i, o) = (&p.input, &mut p.output);
-            o.copy_from_slice(i);
-            -1
-        }
-    }
-}
-
-/// # Safety
-/// `p` vient de `nc_create`.
-#[no_mangle]
-pub unsafe extern "C" fn nc_set_param(p: *mut Processor, param: u32, value: f32) -> i32 {
-    match Param::from_u32(param) {
-        Some(param) => {
-            (*p).set_param(param, value);
-            0
-        }
-        None => -1,
-    }
-}
-
-#[cfg(target_arch = "wasm32")]
-mod wasm_rand {
-    // Jamais utilisé pour de la sécurité : voir Cargo.toml.
-    fn fill(buf: &mut [u8]) -> Result<(), getrandom::Error> {
-        static mut STATE: u64 = 0x9E37_79B9_7F4A_7C15;
-        for b in buf {
-            // xorshift64 ; le worklet est mono-thread
-            unsafe {
-                STATE ^= STATE << 13;
-                STATE ^= STATE >> 7;
-                STATE ^= STATE << 17;
-                *b = STATE as u8;
-            }
-        }
-        Ok(())
-    }
-    getrandom::register_custom_getrandom!(fill);
-}
-
-/// Retard ajouté par le traitement, en ms (hors tamponnage du worklet).
-/// # Safety
-/// `p` vient de `nc_create`.
-#[no_mangle]
-pub unsafe extern "C" fn nc_latency_ms(p: *mut Processor) -> f32 {
-    (*p).latency_ms()
 }

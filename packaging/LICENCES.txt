@@ -40,7 +40,8 @@ bruits/*: ESC-50 (K. J. Piczak, https://github.com/karolpiczak/ESC-50), CC BY-NC
 Downloaded on first use of "Improve recognition"
 -------------------------------------------------
 uv (Astral, MIT OR Apache-2.0), Python (PSF License), PyTorch (BSD-3-Clause), NumPy, SciPy,
-soundfile, ONNX, onnx2torch, onnxslim: each under its own open-source licence, fetched from
+soundfile, ONNX, onnx2torch, onnxslim: each under its own open-source licence; Microsoft Visual C++
+runtime (msvc-runtime package, Microsoft licence terms). All fetched from
 their official sources (GitHub, PyPI).
 
 Not included / Non inclus

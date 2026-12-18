@@ -92,10 +92,10 @@ fn tray_icon(on: bool, muted: bool) -> tray_icon::Icon {
     tray_icon::Icon::from_rgba(i.rgba, i.width, i.height).unwrap()
 }
 
-/// Inscription de ta voix (lecture d'un texte au micro).
+/// Inscription d'une voix (lecture d'un texte au micro), avec son identifiant.
 enum Enroll {
     Idle,
-    Recording(Instant),
+    Recording(Instant, u32),
     Computing(Receiver<Result<profile::Profile, String>>),
 }
 
@@ -116,9 +116,11 @@ struct App {
     /// Ce qu'on écoute (brut ou traité), et spectres affichés pendant l'écoute.
     listen_mode: u32,
     spectrum: Spectrum,
-    /// Dernier message de l'inscription (réussite ou erreur), et description de ta voix.
+    /// Dernier message de l'inscription (réussite ou erreur), et voix enregistrées.
     enroll_msg: String,
-    voice_desc: String,
+    voices: Vec<profile::Info>,
+    /// Voix dont on demande confirmation avant de l'effacer.
+    forgetting: Option<u32>,
     trainer: Trainer,
     shared: Arc<Shared>,
     sup: Arc<Mutex<Supervisor>>,
@@ -144,22 +146,23 @@ impl App {
         s.restart |= restart;
     }
 
-    fn start_enroll(&mut self) {
+    fn start_enroll(&mut self, id: u32) {
         self.shared.set_listen(LISTEN_OFF);
         *self.shared.recording.lock().unwrap() = Some(Vec::new());
-        self.enroll = Enroll::Recording(Instant::now());
+        self.enroll = Enroll::Recording(Instant::now(), id);
         self.enroll_msg.clear();
     }
 
     fn finish_enroll(&mut self, keep: bool) {
         let rec = self.shared.recording.lock().unwrap().take().unwrap_or_default();
+        let Enroll::Recording(_, id) = self.enroll else { return };
         if !keep {
             self.enroll = Enroll::Idle;
             return;
         }
         let (tx, rx) = channel();
         std::thread::spawn(move || {
-            let _ = tx.send(profile::enroll(&rec));
+            let _ = tx.send(profile::enroll(id, &rec));
         });
         self.enroll = Enroll::Computing(rx);
     }
@@ -167,10 +170,10 @@ impl App {
     /// Panneau d'inscription : texte à lire, temps, niveau du micro.
     fn enroll_ui(&mut self, ui: &mut egui::Ui, t0: Instant) {
         let el = t0.elapsed().as_secs_f32();
-        ui.heading(t("Learning your voice", "Apprendre ta voix"));
+        ui.heading(t("Learning a voice", "Apprendre une voix"));
         ui.label(t(
-            "Read this text aloud, normally, at your usual distance from the microphone. Avoid music and other voices while recording.",
-            "Lis ce texte à voix haute, normalement, à ta distance habituelle du micro. Évite la musique et les autres voix pendant l'enregistrement.",
+            "Read this text aloud, normally, at the usual distance from the microphone. Avoid music and other voices while recording.",
+            "Lis ce texte à voix haute, normalement, à la distance habituelle du micro. Évite la musique et les autres voix pendant l'enregistrement.",
         ));
         let mic = self.level(ui, 0, self.shared.mic_db.get());
         meter(ui, t("Microphone", "Micro"), mic, MIC, t("What your microphone picks up, before any processing.", "Ce que capte ton micro, avant tout traitement."));
@@ -196,7 +199,7 @@ impl App {
         self.settings.language = code.into();
         set_language(code);
         self.changed(false);
-        self.voice_desc = profile::describe();
+        self.voices = profile::list();
         self.enroll_msg.clear();
         self.open_item.set_text(t("Open the panel", "Ouvrir le panneau"));
         self.toggle_item.set_text(t("Active", "Actif"));
@@ -281,14 +284,14 @@ impl eframe::App for App {
                     Ok(p) => {
                         self.sup.lock().unwrap().restart = true;
                         tf!(
-                            "Voice recorded ({} s of speech). Recognition is on.",
-                            "Voix enregistrée ({} s de parole). La reconnaissance est active.",
+                            "Voice recorded ({} s of speech). You can name it above.",
+                            "Voix enregistrée ({} s de parole). Tu peux la nommer au-dessus.",
                             p.slices / 2 + 1
                         )
                     }
                     Err(e) => e,
                 };
-                self.voice_desc = profile::describe();
+                self.voices = profile::list();
                 self.enroll = Enroll::Idle;
             }
         }
@@ -301,7 +304,7 @@ impl eframe::App for App {
                 }
                 Err(e) => e,
             };
-            self.voice_desc = profile::describe();
+            self.voices = profile::list();
         }
         let state = (self.settings.enabled, self.settings.muted);
         if self.shown != state {
@@ -335,7 +338,7 @@ impl eframe::App for App {
         title_bar(ui, window);
         let rect = window.with_min_y(window.top() + BAR);
         let enrolling = match self.enroll {
-            Enroll::Recording(t0) => Some(t0),
+            Enroll::Recording(t0, _) => Some(t0),
             _ => None,
         };
         let status = sh.status.lock().unwrap().clone();
@@ -399,12 +402,13 @@ impl eframe::App for App {
                             let muted = self.settings.muted;
                             let open = open && !muted;
                             let mut s = if muted { t("mic muted", "micro coupé") } else if open { t("mic open", "micro ouvert") } else { t("mic closed", "micro fermé") }.to_string();
-                            if !muted && self.settings.voice_gate && self.settings.only_me {
-                                match sh.who.load(Relaxed) {
-                                    1 => s += t(" · it's you", " · c'est toi"),
-                                    2 => s += t(" · someone else", " · quelqu'un d'autre"),
-                                    _ => {}
-                                }
+                            if !muted && self.settings.enabled {
+                                s += &match (sh.who.load(Relaxed), sh.heard.load(Relaxed)) {
+                                    (1, id) => format!(" · {}", self.voice_name(id)),
+                                    (2, 0) => t(" · someone else", " · quelqu'un d'autre").into(),
+                                    (2, id) => tf!(" · {} (cut)", " · {} (coupée)", self.voice_name(id)),
+                                    _ => String::new(),
+                                };
                             }
                             ui.label(egui::RichText::new(s).small().color(if open { ACCENT_TEXT } else { MUTED })).on_hover_text(t(
                                 "Open: your voice goes through. Closed: the voice filter lets nothing out.",
@@ -421,7 +425,7 @@ impl eframe::App for App {
                 }
 
                 if self.section(ui, 2) {
-                    body(ui, |ui| self.voice_ui(ui, &sh));
+                    body(ui, |ui| self.voices_ui(ui, &sh));
                 }
 
                 if self.section(ui, 3) {
@@ -431,7 +435,7 @@ impl eframe::App for App {
                         live |= ui.checkbox(&mut self.settings.voice_gate, t("Voice filter: cuts everything but speech", "Filtre de voix : coupe tout sauf la parole")).help(t("Mutes the microphone whenever nobody is speaking: keyboard, mouse, doors, music between your sentences.", "Coupe le micro dès que personne ne parle : clavier, souris, portes, musique entre tes phrases.")).changed();
                         ui.add_enabled_ui(self.settings.voice_gate, |ui| {
                             ui.indent("toi", |ui| {
-                                live |= ui.checkbox(&mut self.settings.only_me, t("Only your voice (cuts other voices)", "Seulement ta voix (coupe les autres voix)")).help(t("The filter only opens for your voice. Needs your voice recorded in the \"Your voice\" section.", "Le filtre ne s'ouvre que pour ta voix. Il faut l'avoir enregistrée dans la section « Ta voix ».")).changed();
+                                live |= ui.checkbox(&mut self.settings.only_me, t("Only recorded voices (cuts everyone else)", "Seulement les voix enregistrées (coupe les autres)")).help(t("The filter only opens for the voices recorded in the \"Voices\" section. Off, only the voices you marked as cut there are cut.", "Le filtre ne s'ouvre que pour les voix enregistrées dans la section « Voix ». Désactivé, seules les voix que tu y as marquées coupées le sont.")).changed();
                             });
                             ui.add_space(2.0);
                             let s = &mut self.settings;
@@ -573,9 +577,9 @@ fn sections(k: usize) -> Section {
         2 => Section {
             key: "voice",
             icon: Icon::Mic,
-            tooth: t("Voice", "Ta voix"),
-            title: t("Your voice", "Ta voix"),
-            help: t("Teaches the app to recognise your voice, so that it can cut other people's.", "Apprend à l'appli à reconnaître ta voix, pour qu'elle coupe celle des autres."),
+            tooth: t("Voices", "Voix"),
+            title: t("Voices", "Voix"),
+            help: t("Teaches the app to recognise people's voices, and choose who goes through and who is cut.", "Apprend à l'appli à reconnaître les voix, et choisis qui passe et qui est coupé."),
         },
         3 => Section {
             key: "processing",
@@ -702,7 +706,7 @@ impl App {
     /// Ta voix passe-t-elle, et à quel point ? (0 à 1) C'est ce qui fait dresser les oreilles de Momo.
     fn voice_level(&self, sh: &Shared) -> f32 {
         let s = &self.settings;
-        let open = s.enabled && !s.muted && sh.gate_open.load(Relaxed) && !(s.voice_gate && s.only_me && sh.who.load(Relaxed) == 2);
+        let open = s.enabled && !s.muted && sh.gate_open.load(Relaxed) && sh.who.load(Relaxed) != 2;
         // avant le volume ajouté : il ne doit pas faire passer un murmure pour un cri
         if open { ((sh.out_db.get() - s.volume_db as f32 + 55.0) / 25.0).clamp(0.0, 1.0) } else { 0.0 }
     }
@@ -809,30 +813,41 @@ impl App {
         live
     }
 
-    /// Section « Ta voix » : état, inscription, affinage.
-    fn voice_ui(&mut self, ui: &mut egui::Ui, sh: &Shared) {
-        ui.label(&self.voice_desc);
-        ui.horizontal(|ui| match self.enroll {
-            Enroll::Computing(_) => {
-                ui.spinner();
-                ui.label(t("Analysing your voice…", "Analyse de ta voix…"));
-            }
-            _ => {
-                let has = sh.voice_kind.load(Relaxed) != 0;
-                let label = if has { t("Re-record my voice…", "Réenregistrer ma voix…") } else { t("Record my voice…", "Enregistrer ma voix…") };
-                if ui.button(label).help(t("You read a text aloud for about 2 minutes; the app learns your voice from it. Do it at your usual distance from the microphone.", "Tu lis un texte à voix haute pendant environ 2 minutes, et l'appli en tire ta voix. Fais-le à ta distance habituelle du micro.")).clicked() {
-                    self.start_enroll();
-                }
-                if has && ui.button(t("Forget", "Oublier")).help(t("Erases what the app learned about your voice. Other voices will no longer be cut.", "Efface ce que l'appli a appris de ta voix. Les autres voix ne seront plus coupées.")).clicked() {
-                    profile::forget();
-                    self.voice_desc = profile::describe();
-                    self.enroll_msg.clear();
-                    self.sup.lock().unwrap().restart = true;
-                }
-            }
-        });
+    /// Nom d'une voix, ou « Voix 2 » tant qu'elle n'en a pas.
+    fn voice_name(&self, id: u32) -> String {
+        match self.settings.voices.get(&id).map(|v| v.name.trim()) {
+            Some(n) if !n.is_empty() => n.into(),
+            _ => tf!("Voice {}", "Voix {}", id),
+        }
+    }
+
+    /// Section « Voix » : les voix enregistrées (nom, coupée ou non), inscription, affinage.
+    fn voices_ui(&mut self, ui: &mut egui::Ui, sh: &Shared) {
         let tp = self.trainer.state.lock().unwrap().clone();
+        let idle = matches!(self.enroll, Enroll::Idle);
+        let heard = if self.settings.enabled { sh.heard.load(Relaxed) } else { 0 };
+        if self.voices.is_empty() {
+            ui.label(t("No voice recorded yet: nobody is cut.", "Aucune voix enregistrée : personne n'est coupé."));
+        } else if !self.settings.voice_gate {
+            ui.label(egui::RichText::new(t("The voice filter is off (Filters): nobody is cut.", "Le filtre de voix est désactivé (Filtres) : personne n'est coupé.")).small().color(WARN));
+        }
+        for v in self.voices.clone() {
+            ui.push_id(v.id, |ui| self.voice_row(ui, &v, heard == v.id, idle && !tp.running));
+        }
+        ui.add_space(2.0);
+        if let Enroll::Computing(..) = self.enroll {
+            ui.horizontal(|ui| {
+                ui.spinner();
+                ui.label(t("Analysing the voice…", "Analyse de la voix…"));
+            });
+        } else if let Some(id) = profile::free_id().filter(|_| !tp.running) {
+            let label = if self.voices.is_empty() { t("Record my voice…", "Enregistrer ma voix…") } else { t("Add a voice…", "Ajouter une voix…") };
+            if ui.button(label).help(t("The person reads a text aloud for about 2 minutes; the app learns their voice from it. Do it at the usual distance from the microphone.", "La personne lit un texte à voix haute pendant environ 2 minutes, et l'appli en tire sa voix. À faire à la distance habituelle du micro.")).clicked() {
+                self.start_enroll(id);
+            }
+        }
         if tp.running {
+            ui.label(egui::RichText::new(tf!("Improving recognition: {}", "Amélioration de la reconnaissance : {}", self.voice_name(tp.voice))).small().color(MUTED));
             ui.horizontal(|ui| {
                 ui.spinner();
                 ui.label(&tp.step);
@@ -843,17 +858,81 @@ impl App {
             if ui.button(t("Cancel fine-tuning", "Annuler l'affinage")).clicked() {
                 self.trainer.cancel();
             }
-        } else if sh.voice_kind.load(Relaxed) != 0 && profile::has_recording() && !matches!(self.enroll, Enroll::Computing(_)) {
-            ui.horizontal(|ui| {
-                if ui.button(t("Improve recognition", "Améliorer la reconnaissance")).help(t("Trains the detector on your recording, on this computer: it tells you apart from others faster and more surely.", "Entraîne le détecteur sur ton enregistrement, sur cet ordinateur : il te distingue des autres plus vite et plus sûrement.")).clicked() {
-                    self.enroll_msg.clear();
-                    self.trainer.start();
-                }
-                ui.label(egui::RichText::new(t("~15 min; needs internet the first time (~650 MB)", "~15 min ; internet nécessaire la 1re fois (~650 Mo)")).small().color(MUTED));
-            });
         }
         if !self.enroll_msg.is_empty() {
             ui.label(egui::RichText::new(&self.enroll_msg).small().color(MUTED));
+        }
+    }
+
+    /// Une voix : témoin (on l'entend), nom, coupée ou non, et le reste dans un menu.
+    fn voice_row(&mut self, ui: &mut egui::Ui, v: &profile::Info, heard: bool, idle: bool) {
+        const PILL: f32 = 84.0;
+        const MORE: f32 = 34.0;
+        const CHECK: f32 = 16.0;
+        ui.horizontal(|ui| {
+            let (dot, r) = ui.allocate_exact_size(egui::vec2(10.0, 24.0), egui::Sense::hover());
+            if heard {
+                ui.painter().circle_filled(dot.center(), 4.5, HONEY);
+            } else {
+                ui.painter().circle_stroke(dot.center(), 4.0, egui::Stroke::new(1.2, LINE));
+            }
+            r.on_hover_text(t("Lit when the microphone recognises this voice.", "Allumé quand le micro reconnaît cette voix."));
+            let hint = self.voice_name(v.id);
+            let rule = self.settings.voices.entry(v.id).or_default();
+            let width = ui.available_width() - PILL - MORE - CHECK - 4.0 * ui.spacing().item_spacing.x - 8.0;
+            let edit = ui.add(egui::TextEdit::singleline(&mut rule.name).id_salt("nom").hint_text(tf!("{}: name?", "{} : nom ?", hint)).char_limit(24).desired_width(width));
+            let mut changed = edit.help(&v.desc).changed();
+            // place gardée même sans la coche, pour que les boutons restent alignés
+            let (r, resp) = ui.allocate_exact_size(egui::vec2(CHECK, 24.0), egui::Sense::hover());
+            if v.improved {
+                icon(ui.painter(), r.center(), CHECK, Icon::Check, HONEY);
+                resp.on_hover_text(&v.desc);
+            }
+            let (i, label, fill, col) = if rule.cut { (Icon::MicOff, t("Cut", "Coupée"), MUTE, KNOB) } else { (Icon::Mic, t("On", "Passe"), CREAM, INK) };
+            let (r, _) = ui.allocate_exact_size(egui::vec2(PILL, 24.0), egui::Sense::hover());
+            if pill(ui, r, Some(i), label, fill, col).help(t("Click to choose whether this voice goes through your microphone or is cut.", "Clique pour choisir si cette voix passe dans ton micro ou si elle est coupée.")).clicked() {
+                rule.cut = !rule.cut;
+                changed = true;
+            }
+            if changed {
+                self.changed(false);
+            }
+            ui.menu_button("…", |ui| {
+                ui.horizontal(|ui| {
+                    if v.improved {
+                        let (r, _) = ui.allocate_exact_size(egui::vec2(14.0, 14.0), egui::Sense::hover());
+                        icon(ui.painter(), r.center(), 14.0, Icon::Check, HONEY);
+                    }
+                    ui.label(egui::RichText::new(&v.desc).small().color(if v.improved { HONEY } else { MUTED }));
+                });
+                if ui.add_enabled(idle, egui::Button::new(t("Record again…", "Réenregistrer…"))).clicked() {
+                    self.start_enroll(v.id);
+                }
+                let help = t("Trains the detector on the recording, on this computer: this voice is told apart from others faster and more surely. ~15 min; needs internet the first time (~650 MB).", "Entraîne le détecteur sur l'enregistrement, sur cet ordinateur : cette voix est distinguée des autres plus vite et plus sûrement. ~15 min ; internet nécessaire la 1re fois (~650 Mo).");
+                if ui.add_enabled(idle && v.recording, egui::Button::new(if v.improved { t("Improve again", "Améliorer de nouveau") } else { t("Improve recognition", "Améliorer la reconnaissance") })).help(help).clicked() {
+                    self.enroll_msg.clear();
+                    self.trainer.start(v.id);
+                }
+                if ui.add_enabled(idle, egui::Button::new(t("Forget…", "Oublier…"))).clicked() {
+                    self.forgetting = Some(v.id);
+                }
+            });
+        });
+        if self.forgetting == Some(v.id) {
+            ui.horizontal(|ui| {
+                ui.label(egui::RichText::new(tf!("Erase {} and its recording?", "Effacer {} et son enregistrement ?", self.voice_name(v.id))).color(WARN));
+                if ui.add_enabled(idle, egui::Button::new(t("Erase", "Effacer"))).clicked() {
+                    profile::forget(v.id);
+                    self.settings.voices.remove(&v.id);
+                    self.voices = profile::list();
+                    self.enroll_msg.clear();
+                    self.forgetting = None;
+                    self.changed(true);
+                }
+                if ui.button(t("Keep", "Garder")).clicked() {
+                    self.forgetting = None;
+                }
+            });
         }
     }
 }
@@ -1231,7 +1310,8 @@ fn single_instance() -> bool {
 }
 
 fn main() -> eframe::Result {
-    if !single_instance() {
+    // essai (NC_FILE, voir engine.rs) : à côté de l'appli déjà lancée
+    if std::env::var("NC_FILE").is_err() && !single_instance() {
         return Ok(());
     }
     let hidden = std::env::args().any(|a| a == "--cache");
@@ -1313,7 +1393,8 @@ fn main() -> eframe::Result {
                 listen_mode: LISTEN_PROCESSED,
                 spectrum: Spectrum::new(),
                 enroll_msg: String::new(),
-                voice_desc: profile::describe(),
+                voices: profile::list(),
+                forgetting: None,
                 trainer: Trainer::default(),
                 shown: (settings.enabled, settings.muted),
                 settings,
